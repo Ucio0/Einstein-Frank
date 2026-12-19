@@ -7,7 +7,7 @@ import {
 } from './state.js';
 import { partMesh, bodyMesh, ratMesh, labelSprite, sizeLabel, sizeScale } from './bodymesh.js';
 import { sfx } from './audio.js';
-import { displayName, benchQuality } from './zombie.js';
+import { displayName, benchQuality, benchProgress, ARM_KEYS, LEG_KEYS } from './zombie.js';
 
 const BOUNDS = 16;
 const BENCH = new THREE.Vector3(0, 0, -3);
@@ -209,14 +209,23 @@ export class Graveyard {
 
   // Slots (of the nine every zombie needs) that no part anywhere in the world can fill.
   missingSlots() {
-    const have = new Set();
-    for (const p of state.groundParts) have.add(p.type);
-    for (const p of this.carry) have.add(p.type);
-    for (const p of state.incomingParts) have.add(p.type);
-    for (const l of state.ratLoot || []) if (l.kind === 'part') have.add(l.part.type);
-    for (const r of this.rats || []) { if (r.part) have.add(r.part.type); if (r.loot && r.loot.kind === 'part') have.add(r.loot.part.type); }
-    for (const b of state.benches.slice(0, benchCount())) for (const k of Object.keys(b.parts)) have.add(baseType(k));
-    return SLOTS.filter(s => !have.has(s));
+    const have = {};
+    const add = t => { have[t] = (have[t] || 0) + 1; };
+    for (const p of state.groundParts) add(p.type);
+    for (const p of this.carry) add(p.type);
+    for (const p of state.incomingParts) add(p.type);
+    for (const l of state.ratLoot || []) if (l.kind === 'part') add(l.part.type);
+    for (const r of this.rats || []) { if (r.part) add(r.part.type); if (r.loot && r.loot.kind === 'part') add(r.loot.part.type); }
+    for (const b of state.benches.slice(0, benchCount())) for (const k of Object.keys(b.parts)) add(baseType(k));
+    const missing = ['head', 'ears', 'eyes', 'mouth', 'torso'].filter(t => !have[t]);
+    // two arms and two legs, of any side (prefer one of each side)
+    for (const [l, r] of [['armL', 'armR'], ['legL', 'legR']]) {
+      let need = 2 - ((have[l] || 0) + (have[r] || 0));
+      if (need > 0 && !have[l]) { missing.push(l); need--; }
+      if (need > 0 && !have[r]) { missing.push(r); need--; }
+      while (need-- > 0) missing.push(l);
+    }
+    return missing;
   }
 
   // Always keep enough parts around for at least one full zombie to be built.
@@ -446,6 +455,11 @@ export class Graveyard {
 
   fitReason(p, b) {
     if (p.type === 'brain') return b.parts.brain ? 'This mannequin already has a brain.' : null;
+    const group = p.type.startsWith('arm') ? ARM_KEYS : p.type.startsWith('leg') ? LEG_KEYS : null;
+    if (group) {
+      if (group.filter(k => b.parts[k]).length >= 2) return `This mannequin already has two ${p.type.startsWith('arm') ? 'arms' : 'legs'}.`;
+      return null; // a second limb from the same side is allowed: clumsy and lower quality
+    }
     if (b.parts[p.type]) return `This mannequin already has ${PART_INFO[p.type].name.toLowerCase()}.`;
     return null;
   }
@@ -463,7 +477,8 @@ export class Graveyard {
       const r = this.fitReason(p, b);
       if (r) { keep.push(p); reason = r; continue; }
       if (p.type === 'torso' || (!b.size && p.type !== 'brain')) b.size = p.size;
-      b.parts[p.type] = { size: p.size, element: p.element, seed: p.seed };
+      const slot = (b.parts[p.type] && EXTRA_OF[p.type]) ? EXTRA_OF[p.type] : p.type;
+      b.parts[slot] = { size: p.size, element: p.element, seed: p.seed };
       placed++;
     }
     this.carry = keep;
@@ -493,7 +508,7 @@ export class Graveyard {
     this.hooks.toast('You pulled every part off the mannequin.');
   }
 
-  benchFull(i) { return SLOTS.every(s => state.benches[i].parts[s]); }
+  benchFull(i) { return benchProgress(state.benches[i]).full; }
 
   completeStitch(i) {
     this.stitchProgress = 0;

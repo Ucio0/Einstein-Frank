@@ -5,7 +5,7 @@ import { state, settings, lvl, slvl } from './state.js';
 import { initAudio, applyVolumes, sfx } from './audio.js';
 import { Graveyard } from './graveyard.js';
 import { Hunt, abilityLevel, abilityCooldown } from './hunt.js';
-import { benchQuality, createZombie, zombieStats, displayName, partUpgradeCost, randomName, intelligence, refuseChance, desertChance, xpToLevel } from './zombie.js';
+import { benchQuality, benchProgress, createZombie, zombieStats, displayName, partUpgradeCost, randomName, intelligence, refuseChance, desertChance, xpToLevel } from './zombie.js';
 
 const $ = id => document.getElementById(id);
 const show = id => $(id).classList.remove('hidden');
@@ -43,7 +43,7 @@ function updateHud(h) {
   bar.firstElementChild.style.width = `${h.stitch * 100}%`;
   $('carry').innerHTML = `<b>Carrying ${h.carry.length}/${h.capacity}</b>` + h.carry.map(p => `<div>${p.element ? ELEMENTS[p.element].name + ' ' : ''}${PART_INFO[p.type].name}${lvl('lens') ? ' (' + SIZE_NAMES[p.size] + ' ' + p.size + ')' : ''}</div>`).join('');
   $('benchPanel').innerHTML = h.benches.map((b, i) => {
-    const n = SLOTS.filter(s => b.parts[s]).length;
+    const n = benchProgress(b).have;
     const q = benchQuality(b);
     return `<div class="slot ${n === 9 ? 'done' : 'todo'}"><span>Mannequin ${i + 1}</span><span>${n}/9${b.parts.brain ? ' +brain' : ''}${n === 9 || b.size ? ' \u2022 ' + Math.round(q * 100) + '%' : ''}</span></div>`;
   }).join('') + '<div class="small">Any part fits. Mismatched sizes only lower quality.</div>';
@@ -153,7 +153,7 @@ function openStitch(i) {
   const preview = createZombie(b, '', stitchClass);
   const hasBrain = !!b.parts.brain;
   $('zName').value = '';
-  const parts = [...SLOTS, ...EXTRA_SLOTS.filter(k => b.parts[k])].map(s => `${PART_INFO[s].name}: ${SIZE_NAMES[b.parts[s].size]}${b.parts[s].element ? ' (' + ELEMENTS[b.parts[s].element].name + ')' : ''}`).join(' \u2022 ');
+  const parts = [...SLOTS, ...EXTRA_SLOTS].filter(k => b.parts[k]).map(s => `${PART_INFO[s].name}: ${SIZE_NAMES[b.parts[s].size]}${b.parts[s].element ? ' (' + ELEMENTS[b.parts[s].element].name + ')' : ''}`).join(' \u2022 ');
   $('stitchInfo').innerHTML = `<p class="small">${parts}</p>` +
     `<p>Quality: <b>${Math.round(preview.quality * 100)}%</b>${preview.quality < 0.995 ? ' (mismatched sizes)' : ''}</p>` + (preview.mutations.length ? `<p>Mutations: ${preview.mutations.map(m => `<span class="tag mut" title="${MUTATIONS[m].desc}">${MUTATIONS[m].name}</span>`).join('')}</p>` : '') +
     (hasBrain ? `<p class="tag warn">It has a brain (size ${b.parts.brain.size}). It will think for itself, and may refuse orders.</p>` : '<p class="small">Brainless: loyal and obedient.</p>');
@@ -330,7 +330,7 @@ function renderArmy(body) {
       st.elements.map(e => `<span class="tag" style="color:${ELEMENTS[e.type].color}">${ELEMENTS[e.type].name}</span>`).join('') +
       (z.brain ? `<div class="tag warn">Brain lv${z.brain.level}: smart ${st.int}. ${refuse}% refuse orders${desert ? ', ' + desert + '% desert' : ''}</div>` : '');
     const parts = el('div', 'parts');
-    for (const s of [...SLOTS, ...EXTRA_SLOTS.filter(k => z.parts[k]), ...(z.brain ? ['brain'] : [])]) {
+    for (const s of [...SLOTS, ...EXTRA_SLOTS, ...(z.brain ? ['brain'] : [])].filter(k => k === 'brain' ? z.brain : z.parts[k])) {
       const p = s === 'brain' ? z.brain : z.parts[s];
       const cost = partUpgradeCost(z, s);
       parts.appendChild(el('span', '', `${PART_INFO[s].name}: <span style="color:${SIZE_COLORS[p.size]}">${SIZE_NAMES[p.size]}</span> +${p.level}`));
