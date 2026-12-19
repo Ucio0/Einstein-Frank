@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Einstein Frank</title>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<canvas id="world"></canvas>
+
+<!-- Title screen -->
+<div id="title" class="screen">
+  <div class="title-box">
+    <h1>Einstein&nbsp;Frank</h1>
+    <p class="tagline">Sort the dead. Stitch the dead. Send the dead to fetch more dead.</p>
+    <button id="btnStart" class="big">Start</button>
+    <button id="btnSettingsTitle">Settings</button>
+    <p class="small">WASD to walk, mouse to look, E to pick up and place, Q to drop, R to clear the mannequin, Esc to pause.</p>
+  </div>
+</div>
+
+<!-- Day HUD -->
+<div id="hud" class="hidden">
+  <div id="crosshair"></div>
+  <div id="timer"></div>
+  <div id="gold" class="goldbox"></div>
+  <div id="carry"></div>
+  <div id="benchPanel"></div>
+  <div id="tip"></div>
+  <div id="stitchBar"><div></div></div>
+  <div id="clickToPlay">Click to look around</div>
+</div>
+<div id="toast"></div>
+
+<!-- Pause -->
+<div id="pause" class="screen hidden">
+  <div class="panel narrow">
+    <h2>Paused</h2>
+    <button id="btnResume" class="big">Resume</button>
+    <button id="btnEndDay">End the day early</button>
+    <button id="btnSettingsPause">Settings</button>
+    <button id="btnQuit">Save and quit to title</button>
+  </div>
+</div>
+
+<!-- Stitch / naming -->
+<div id="stitch" class="screen hidden">
+  <div class="panel">
+    <h2>IT'S ALIVE!</h2>
+    <div id="stitchInfo"></div>
+    <label>Name <span class="small">(leave empty to stay nameless and not get attached)</span></label>
+    <div class="row"><input id="zName" maxlength="20" placeholder="Nameless"><button id="btnRandName">Random</button></div>
+    <label>Class</label>
+    <div id="classPick" class="row wrap"></div>
+    <div id="stitchStats"></div>
+    <button id="btnRise" class="big">Rise!</button>
+  </div>
+</div>
+
+<!-- Night deploy -->
+<div id="deploy" class="screen hidden">
+  <div class="panel wide">
+    <h2>Night falls. Where will your horde hunt?</h2>
+    <div id="areaList" class="cards"></div>
+    <div id="deployArmy"></div>
+    <div class="row center"><button id="btnHunt" class="big">Release the horde!</button><button id="btnSkipNight">Skip the hunt</button></div>
+  </div>
+</div>
+
+<!-- Hunt -->
+<div id="huntScreen" class="screen hidden">
+  <div id="huntTop"><span id="huntArea"></span><span id="huntTimer"></span><span id="huntGold" class="goldbox"></span><button id="btnSpeed">Speed x1</button></div>
+  <canvas id="huntCanvas"></canvas>
+  <div id="abilityBar"></div>
+</div>
+
+<!-- Results -->
+<div id="results" class="screen hidden">
+  <div class="panel">
+    <h2>Dawn</h2>
+    <div id="resultBody"></div>
+    <button id="btnToCamp" class="big">Back to the lab</button>
+  </div>
+</div>
+
+<!-- Camp -->
+<div id="camp" class="screen hidden">
+  <div class="panel full">
+    <div class="camp-head">
+      <h2 id="campTitle">The Lab</h2>
+      <span id="campGold" class="goldbox"></span>
+      <span id="campSparks" class="sparkbox"></span>
+      <button id="btnSettingsCamp">Settings</button>
+      <button id="btnBeginDay" class="big">Begin the day</button>
+    </div>
+    <div class="tabs">
+      <button data-tab="army" class="active">Army</button>
+      <button data-tab="upgrades">Upgrades</button>
+      <button data-tab="prestige">Prestige</button>
+      <button data-tab="stats">Stats</button>
+    </div>
+    <div id="tabBody"></div>
+  </div>
+</div>
+
+<!-- Settings -->
+<div id="settings" class="screen hidden">
+  <div class="panel narrow">
+    <h2>Settings</h2>
+    <h3>Volume</h3>
+    <label>Master <input type="range" id="volMaster" min="0" max="1" step="0.01"></label>
+    <label>Music <input type="range" id="volMusic" min="0" max="1" step="0.01"></label>
+    <label>Sound effects <input type="range" id="volSfx" min="0" max="1" step="0.01"></label>
+    <h3>Controls</h3>
+    <label>Mouse sensitivity <input type="range" id="sens" min="0.2" max="3" step="0.05"></label>
+    <label class="check"><input type="checkbox" id="invertY"> Invert mouse Y</label>
+    <h3>Danger zone</h3>
+    <button id="btnHardReset" class="danger">Hard reset</button>
+    <button id="btnCloseSettings" class="big">Done</button>
+  </div>
+</div>
+
+<!-- Generic confirm -->
+<div id="confirm" class="screen hidden">
+  <div class="panel narrow">
+    <h2 id="confirmTitle"></h2>
+    <p id="confirmText"></p>
+    <div id="confirmTypeWrap"><label>Type <b>RESET</b> to confirm</label><input id="confirmType" autocomplete="off"></div>
+    <div class="row center"><button id="btnConfirmNo" class="big">Cancel</button><button id="btnConfirmYes" class="danger">Confirm</button></div>
+  </div>
+</div>
+
+<script src="dist/game.js"></script>
+</body>
+</html>
