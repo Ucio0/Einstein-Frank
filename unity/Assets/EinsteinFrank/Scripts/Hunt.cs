@@ -484,7 +484,14 @@ namespace EinsteinFrank
             if (Inp.Down(K.Esc) || Inp.RightDown) Armed = null;
             if (Armed != null && mouseInField && Inp.LeftDown) Cast(Armed, Mouse);
 
-            float dt = Mathf.Min(0.05f, dtReal) * Speed;
+            // Fast speeds run several small simulation steps per frame, so x10 plays like x1, just faster.
+            float total = Mathf.Min(0.05f, dtReal) * Speed;
+            int steps = Mathf.Max(1, Mathf.CeilToInt(total / 0.05f - 0.001f));
+            for (int i = 0; i < steps && Running; i++) Step(total / steps);
+        }
+
+        void Step(float dt)
+        {
             TimeLeft -= dt;
             frenzy = Mathf.Max(0, frenzy - dt);
             foreach (var k in Cooldowns.Keys.ToList()) Cooldowns[k] = Mathf.Max(0, Cooldowns[k] - dt);

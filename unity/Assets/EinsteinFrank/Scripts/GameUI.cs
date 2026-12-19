@@ -433,7 +433,7 @@ namespace EinsteinFrank
             Label($"{Mathf.Max(0, Mathf.CeilToInt(hunt.TimeLeft))}s", big, GUILayout.Height(40)); GUILayout.Space(30);
             Label(C(GoldHex, $"<b>+{Game.Fmt(hunt.Result.gold)} gold</b>"), big, GUILayout.Height(40));
             GUILayout.FlexibleSpace();
-            if (Btn($"Speed x{hunt.Speed}")) Do(() => hunt.Speed = hunt.Speed == 1 ? 2 : hunt.Speed == 2 ? 4 : 1);
+            if (Btn($"Speed x{hunt.Speed}")) Do(() => hunt.Speed = hunt.Speed == 1 ? 2 : hunt.Speed == 2 ? 4 : hunt.Speed == 4 ? 10 : 1);
             GUILayout.EndHorizontal();
             GUILayout.EndArea();
 
@@ -567,7 +567,7 @@ namespace EinsteinFrank
             foreach (var cat in GameData.Upgrades.Select(u => u.Cat).Distinct().ToList())
             {
                 Label(cat, sH3);
-                var list = GameData.Upgrades.Where(u => u.Cat == cat && !(u.Id == "plague" && Game.Lvl("tank") == 0)).ToList();
+                var list = GameData.Upgrades.Where(u => u.Cat == cat).ToList();
                 Grid(list, inner, 220, u =>
                 {
                     int l = Game.Lvl(u.Id);

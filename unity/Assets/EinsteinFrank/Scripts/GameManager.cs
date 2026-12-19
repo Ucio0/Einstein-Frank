@@ -243,7 +243,7 @@ namespace EinsteinFrank
             Game.State.nextZombieId--; // the preview does not use up an id
         }
 
-        bool ClassUnlocked(string id) => id == "brawler" || Game.Lvl(id) > 0;
+        bool ClassUnlocked(string id) => true; // every class is available from the start
 
         void Rise()
         {

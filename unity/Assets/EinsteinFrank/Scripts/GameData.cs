@@ -218,9 +218,6 @@ namespace EinsteinFrank
             new UpgradeInfo { Id = "cursed", Cat = "Graveyard", Name = "Cursed Soil", Max = 5, Cost = l => 200 * Pow(2.5, l), Desc = l => "Elemental arms (fire, ice, rot) surface more often." },
             // Mad science
             new UpgradeInfo { Id = "mutation", Cat = "Mad Science", Name = "Mutation Lab", Max = 3, Cost = l => new double[] { 300, 1500, 7000 }[Mathf.Clamp(l, 0, 2)], Desc = l => "Better stitching: size-mismatch penalty is 30% smaller." },
-            new UpgradeInfo { Id = "tank", Cat = "Mad Science", Name = "Tank Blueprints", Max = 1, Cost = l => 400, Desc = l => "Unlocks the Tank class." },
-            new UpgradeInfo { Id = "spitter", Cat = "Mad Science", Name = "Bile Glands", Max = 1, Cost = l => 900, Desc = l => "Unlocks the ranged Spitter class." },
-            new UpgradeInfo { Id = "plague", Cat = "Mad Science", Name = "Plague Vials", Max = 1, Cost = l => 1800, Desc = l => "Unlocks the Plaguebearer, an undead healer." },
             new UpgradeInfo { Id = "hp", Cat = "Mad Science", Name = "Reinforced Stitching", Max = 20, Cost = l => 60 * Pow(1.7, l), Desc = l => "+10% zombie health." },
             new UpgradeInfo { Id = "atk", Cat = "Mad Science", Name = "Sharpened Bones", Max = 20, Cost = l => 60 * Pow(1.7, l), Desc = l => "+10% zombie attack." },
             // Abilities

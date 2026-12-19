@@ -15,6 +15,17 @@ const benchPos = i => new THREE.Vector3((i - (benchCount() - 1) / 2) * 4.4, 0, B
 const RAT_DROP = new THREE.Vector3(-9, 0, 8);
 const REACH = 3.2;
 const MAX_GROUND = 30;
+// Sacrifice altar, next to the lineup of finished zombies.
+const ALTAR = new THREE.Vector3(9.5, 0, -8.5);
+// Where the needle sews while you hold E, in mannequin-local coordinates (neck, shoulders, waist, hips).
+const SEAMS = [
+  [new THREE.Vector3(-0.18, 1.70, 0.28), new THREE.Vector3(0.18, 1.70, 0.28)],
+  [new THREE.Vector3(-0.42, 1.55, 0.22), new THREE.Vector3(-0.22, 1.38, 0.26)],
+  [new THREE.Vector3(0.42, 1.55, 0.22), new THREE.Vector3(0.22, 1.38, 0.26)],
+  [new THREE.Vector3(-0.22, 1.05, 0.2), new THREE.Vector3(0.22, 1.05, 0.2)],
+  [new THREE.Vector3(-0.2, 0.86, 0.16), new THREE.Vector3(-0.05, 0.74, 0.16)],
+  [new THREE.Vector3(0.2, 0.86, 0.16), new THREE.Vector3(0.05, 0.74, 0.16)],
+];
 
 const rand = (a, b) => a + Math.random() * (b - a);
 const pick = arr => arr[Math.floor(Math.random() * arr.length)];
@@ -77,7 +88,7 @@ export class Graveyard {
     const dirt = new THREE.MeshStandardMaterial({ color: 0x3a2a1c, roughness: 1 });
     for (let i = 0; i < 32; i++) {
       let x, z;
-      do { x = rand(-BOUNDS + 2, BOUNDS - 2); z = rand(-BOUNDS + 2, BOUNDS - 2); } while ((Math.abs(x - BENCH.x) < 13 && Math.abs(z - BENCH.z) < 4.5) || Math.hypot(x, z - 3) < 3 || Math.hypot(x - RAT_DROP.x, z - RAT_DROP.z) < 3);
+      do { x = rand(-BOUNDS + 2, BOUNDS - 2); z = rand(-BOUNDS + 2, BOUNDS - 2); } while ((Math.abs(x - BENCH.x) < 13 && Math.abs(z - BENCH.z) < 4.5) || Math.hypot(x, z - 3) < 3 || Math.hypot(x - RAT_DROP.x, z - RAT_DROP.z) < 3 || Math.hypot(x - ALTAR.x, z - ALTAR.z) < 3.2);
       const t = new THREE.Group();
       if (Math.random() < 0.7) {
         const slab = new THREE.Mesh(new THREE.BoxGeometry(0.8, rand(0.9, 1.4), 0.2), stone);
@@ -114,7 +125,8 @@ export class Graveyard {
         br.position.set(0, 3 + j * 0.5, 0); br.rotation.z = rand(0.6, 1.2) * (j % 2 ? 1 : -1); br.rotation.y = rand(0, 6);
         tree.add(br);
       }
-      const a = rand(0, Math.PI * 2), r = rand(BOUNDS - 3, BOUNDS);
+      let a, r;
+      do { a = rand(0, Math.PI * 2); r = rand(BOUNDS - 3, BOUNDS); } while (Math.hypot(Math.cos(a) * r - ALTAR.x, Math.sin(a) * r - ALTAR.z) < 4);
       tree.position.set(Math.cos(a) * r, 0, Math.sin(a) * r);
       s.add(tree);
     }
@@ -139,9 +151,165 @@ export class Graveyard {
     this.lineup = new THREE.Group(); s.add(this.lineup);
     // Held parts view model
     this.hand = new THREE.Group(); this.hand.position.set(0.35, -0.32, -0.6); this.camera.add(this.hand);
+    this.buildAltar(stone);
+    this.buildNeedle();
     // Bolt line
     this.bolt = new THREE.Line(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ color: 0xcfe8ff }));
     this.bolt.visible = false; s.add(this.bolt);
+  }
+
+  // A blood-stained stone altar with two offering bowls and candles.
+  buildAltar(stone) {
+    const s = this.scene;
+    const a = new THREE.Group();
+    const darkStone = new THREE.MeshStandardMaterial({ color: 0x3e3a40, roughness: 1, flatShading: true });
+    const blood = new THREE.MeshStandardMaterial({ color: 0x6a0e0e, roughness: 0.35, emissive: 0x220000 });
+    const base = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.25, 1.3), darkStone); base.position.y = 0.12; a.add(base);
+    const body = new THREE.Mesh(new THREE.BoxGeometry(1.8, 0.65, 0.95), stone); body.position.y = 0.55; a.add(body);
+    const top = new THREE.Mesh(new THREE.BoxGeometry(2.3, 0.14, 1.25), darkStone); top.position.y = 0.94; a.add(top);
+    for (let i = 0; i < 5; i++) {
+      const st = new THREE.Mesh(new THREE.CircleGeometry(rand(0.08, 0.22), 9), blood);
+      st.rotation.x = -Math.PI / 2; st.position.set(rand(-1, 1), 1.015, rand(-0.5, 0.5)); a.add(st);
+    }
+    const drip = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.45, 0.02), blood); drip.position.set(0.4, 0.68, 0.485); a.add(drip);
+    this.altarSpots = [];
+    for (const x of [-0.55, 0.55]) {
+      const bowl = new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.24, 0.1, 12, 1, true), darkStone);
+      bowl.material = darkStone; bowl.position.set(x, 1.06, 0); a.add(bowl);
+      const rune = new THREE.Mesh(new THREE.RingGeometry(0.26, 0.31, 20), new THREE.MeshBasicMaterial({ color: 0xff3030, transparent: true, opacity: 0.6 }));
+      rune.rotation.x = -Math.PI / 2; rune.position.set(x, 1.02, 0); a.add(rune);
+      const spot = new THREE.Group(); spot.position.set(x, 1.12, 0); a.add(spot);
+      this.altarSpots.push({ spot, rune });
+    }
+    const wax = new THREE.MeshStandardMaterial({ color: 0xe8e0c8, roughness: 0.8 });
+    const flameMat = new THREE.MeshBasicMaterial({ color: 0xffb040 });
+    this.altarFlames = [];
+    for (const [x, z, h] of [[-1.0, -0.45, 0.35], [1.0, -0.45, 0.28], [-0.95, 0.45, 0.22], [1.05, 0.4, 0.4]]) {
+      const c = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.045, h, 8), wax); c.position.set(x, 1.01 + h / 2, z); a.add(c);
+      const f = new THREE.Mesh(new THREE.ConeGeometry(0.03, 0.09, 6), flameMat); f.position.set(x, 1.01 + h + 0.05, z); a.add(f);
+      this.altarFlames.push(f);
+    }
+    this.altarLight = new THREE.PointLight(0xff3a2a, 6, 7, 1.6); this.altarLight.position.set(0, 1.8, 0.4); a.add(this.altarLight);
+    const sign = labelSprite('Sacrifice altar', '#ff8a7a', 0.6); sign.position.set(0, 2.1, 0); a.add(sign);
+    a.position.copy(ALTAR);
+    a.rotation.y = -0.35; // turned a little toward the middle of the graveyard
+    s.add(a);
+    this.altar = a;
+    this.altarPulse = 0;
+  }
+
+  // A curved needle with a dark thread, shown sewing the mannequin while you hold E.
+  buildNeedle() {
+    const n = new THREE.Group();
+    const steel = new THREE.MeshStandardMaterial({ color: 0xd8dde6, metalness: 0.9, roughness: 0.25 });
+    const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.32, 6), steel); shaft.position.y = 0.16; n.add(shaft);
+    const tip = new THREE.Mesh(new THREE.ConeGeometry(0.012, 0.07, 6), steel); tip.position.y = -0.035; tip.rotation.x = Math.PI; n.add(tip);
+    const eye = new THREE.Mesh(new THREE.TorusGeometry(0.018, 0.005, 4, 10), steel); eye.position.y = 0.33; n.add(eye);
+    n.scale.setScalar(1.8);
+    n.visible = false;
+    this.scene.add(n);
+    this.needle = n;
+    this.thread = new THREE.Line(new THREE.BufferGeometry().setFromPoints(Array.from({ length: 8 }, () => new THREE.Vector3())), new THREE.LineBasicMaterial({ color: 0xe6d6b4 }));
+    this.thread.visible = false; this.thread.frustumCulled = false;
+    this.scene.add(this.thread);
+    this.stitchAnim = 0;
+    this.stitchSoundAt = 0;
+  }
+
+  // Moves the needle in and out along the seams of mannequin i; called every frame while stitching.
+  animateStitch(i, dt) {
+    const root = this.mannequins[i]; if (!root) return;
+    this.stitchAnim += dt;
+    const t = this.stitchAnim * 1.6;              // seams per second
+    const seam = SEAMS[Math.floor(t) % SEAMS.length], f = t % 1;
+    const along = seam[0].clone().lerp(seam[1], f);
+    const dip = Math.sin(f * Math.PI * 8);         // four stitches per seam
+    const out = 0.08 + 0.12 * Math.max(0, dip);    // pulls out, then punches back into the skin
+    const local = along.clone().add(new THREE.Vector3(0, 0.03 * Math.max(0, dip), out));
+    const world = root.localToWorld(local.clone());
+    const into = root.localToWorld(along.clone().add(new THREE.Vector3(0, 0, -0.2))).sub(world).normalize();
+    this.needle.visible = true;
+    this.needle.position.copy(world);
+    this.needle.quaternion.setFromUnitVectors(new THREE.Vector3(0, -1, 0), into.add(new THREE.Vector3(0, -0.4, 0)).normalize());
+    // the thread trails from the needle's eye back to where the seam started, sagging a little
+    const eye = new THREE.Vector3(0, 0.33 * 1.8, 0).applyQuaternion(this.needle.quaternion).add(world);
+    const start = root.localToWorld(seam[0].clone());
+    const pos = this.thread.geometry.attributes.position;
+    for (let k = 0; k < pos.count; k++) {
+      const u = k / (pos.count - 1);
+      const p = start.clone().lerp(eye, u); p.y -= Math.sin(u * Math.PI) * 0.06;
+      pos.setXYZ(k, p.x, p.y, p.z);
+    }
+    pos.needsUpdate = true;
+    this.thread.visible = true;
+    // the body twitches with every stitch
+    root.rotation.z = Math.sin(this.stitchAnim * 40) * 0.015 * Math.max(0, dip);
+    // a stitch sound each time the needle goes in
+    const n = Math.floor(f * 4 + Math.floor(t) * 4);
+    if (n !== this.stitchSoundAt) { this.stitchSoundAt = n; sfx.stitch(); }
+    this.stitchingBench = i;
+  }
+
+  hideNeedle() {
+    if (!this.needle.visible) return;
+    this.needle.visible = false; this.thread.visible = false;
+    if (this.stitchingBench != null && this.mannequins[this.stitchingBench]) this.mannequins[this.stitchingBench].rotation.z = 0;
+    this.stitchingBench = null;
+  }
+
+  rebuildAltar() {
+    const parts = state.altar || [];
+    this.altarSpots.forEach(({ spot, rune }, i) => {
+      spot.clear();
+      const p = parts[i];
+      rune.material.color.set(p ? 0xff5040 : 0x802020);
+      if (!p) return;
+      const m = partMesh(p.type, { seed: p.seed, element: p.element, size: p.size });
+      m.scale.setScalar(sizeScale(p.size) * 0.7);
+      if (!['head', 'brain', 'eyes', 'ears', 'mouth'].includes(p.type)) m.rotation.z = Math.PI / 2;
+      spot.add(m);
+    });
+  }
+
+  // Lay carried parts on the altar (two at most).
+  offerParts() {
+    const alt = state.altar;
+    if (alt.length >= 2) { this.hooks.toast('The altar already holds two parts. Put your hands free and press E to sacrifice them.'); sfx.wrong(); return; }
+    while (alt.length < 2 && this.carry.length) alt.push(this.carry.shift());
+    this.rebuildHand(); this.rebuildAltar(); sfx.deposit();
+    this.hooks.toast(alt.length < 2 ? 'The altar wants one more body part.' : 'Two parts lie on the altar. Press E with empty hands to sacrifice them.');
+  }
+
+  // Two parts go in, one random part comes out.
+  sacrifice() {
+    const [a, b] = state.altar;
+    state.altar = [];
+    const avg = (a.size + b.size) / 2;
+    const size = Math.max(1, Math.min(5, Math.round(avg + pick([-1, 0, 0, 1, 1]))));
+    const p = this.makePart(false);
+    p.size = size;
+    const ang = this.altar.rotation.y;
+    p.x = ALTAR.x + Math.sin(ang) * 1.6 + rand(-0.4, 0.4);
+    p.z = ALTAR.z + Math.cos(ang) * 1.6 + rand(-0.2, 0.2);
+    state.groundParts.push(p);
+    this.addPartObj(p, true);
+    this.rebuildAltar();
+    this.altarPulse = 1;
+    sfx.sacrifice();
+    const el = p.element ? ELEMENTS[p.element].name + ' ' : '';
+    this.hooks.toast(`The altar accepts the offering. Something claws its way out of the ground: ${SIZE_NAMES[size]} ${el}${PART_INFO[p.type].name}.`);
+  }
+
+  pullFromAltar() {
+    if (!state.altar.length) return;
+    const ang = this.altar.rotation.y;
+    for (const p of state.altar) {
+      p.x = ALTAR.x + Math.sin(ang) * 1.5 + rand(-0.8, 0.8); p.z = ALTAR.z + Math.cos(ang) * 1.5 + rand(-0.3, 0.3); p.rot = rand(0, 6.28);
+      state.groundParts.push(p); this.addPartObj(p);
+    }
+    state.altar = [];
+    this.rebuildAltar(); sfx.drop();
+    this.hooks.toast('You took the parts back off the altar.');
   }
 
   bindInput(canvas) {
@@ -181,16 +349,18 @@ export class Graveyard {
     for (const obj of this.partObjs.values()) this.scene.remove(obj);
     this.partObjs.clear();
     for (const p of state.groundParts) { p.x = Math.max(-BOUNDS + 1, Math.min(BOUNDS - 1, p.x)); p.z = Math.max(-BOUNDS + 1, Math.min(BOUNDS - 1, p.z)); }
-    // Fresh random pieces surface in the graveyard every dawn.
+    for (const p of state.groundParts) this.addPartObj(p);
+    // Fresh random pieces surface in the graveyard every new day, and you can watch them climb out.
     if (state.scatteredDay !== state.day) {
       state.scatteredDay = state.day;
-      const n = state.day === 1 ? 12 : 8;
-      for (let i = 0; i < n; i++) state.groundParts.push(this.makePart(true));
+      const n = state.day === 1 ? 12 : 8 + Math.min(6, Math.floor(state.day / 3));
+      for (let i = 0; i < n; i++) { const p = this.makePart(true); state.groundParts.push(p); this.addPartObj(p, true); }
+      if (state.day > 1) setTimeout(() => this.running && this.hooks.toast(`Day ${state.day}: ${n} fresh body parts surfaced in the graveyard overnight.`), 600);
     }
-    this.ensureFullSet(false);
-    for (const p of state.incomingParts) { this.placeNear(p); state.groundParts.push(p); }
+    for (const p of state.incomingParts) { this.placeNear(p); state.groundParts.push(p); this.addPartObj(p, true); }
     state.incomingParts = [];
-    for (const p of state.groundParts) this.addPartObj(p);
+    this.ensureFullSet(true);
+    this.rebuildAltar();
     this.buildBenches();
     this.rebuildLineup();
     this.rebuildRats();
@@ -417,6 +587,7 @@ export class Graveyard {
     for (let i = 0; i < benchCount(); i++) { const bp = benchPos(i); consider('bench', i, new THREE.Vector3(bp.x, 1.2, bp.z), 3.4, 0.8); }
     for (const g of this.partObjs.values()) if (!g.userData.rise) consider('part', g, g.position);
     for (const r of this.rats) consider('rat', r, new THREE.Vector3(r.obj.position.x, 0.25, r.obj.position.z), REACH, 0.92);
+    consider('altar', 0, new THREE.Vector3(ALTAR.x, 1.1, ALTAR.z), 3.4, 0.8);
     return best;
   }
 
@@ -425,6 +596,11 @@ export class Graveyard {
     if (!t) return;
     if (t.kind === 'part') this.pickUp(t.obj.userData.part);
     else if (t.kind === 'rat') this.petRat(t.obj);
+    else if (t.kind === 'altar') {
+      if (this.carry.length) this.offerParts();
+      else if (state.altar.length >= 2) this.sacrifice();
+      else this.hooks.toast(state.altar.length ? 'The altar wants one more body part.' : 'Lay two body parts on the altar to sacrifice them for a new random one.');
+    }
     else if (t.kind === 'bench') {
       if (this.carry.length) this.deposit(t.obj);
       else if (this.benchFull(t.obj)) { /* stitching is handled in update while E is held */ }
@@ -493,6 +669,7 @@ export class Graveyard {
 
   clearBench() {
     const t = this.lookTarget();
+    if (t && t.kind === 'altar') { this.pullFromAltar(); return; }
     if (!t || t.kind !== 'bench') return;
     const i = t.obj, b = state.benches[i], bp0 = benchPos(i);
     const keys = Object.keys(b.parts);
@@ -565,8 +742,9 @@ export class Graveyard {
       const target = this.lookTarget();
       if (this.keys.e && target && target.kind === 'bench' && this.benchFull(target.obj) && !this.carry.length) {
         this.stitchProgress += dt / stitchTime();
-        if (this.stitchProgress >= 1) { this.keys.e = false; this.completeStitch(target.obj); }
-      } else this.stitchProgress = Math.max(0, this.stitchProgress - dt);
+        this.animateStitch(target.obj, dt);
+        if (this.stitchProgress >= 1) { this.keys.e = false; this.hideNeedle(); this.completeStitch(target.obj); }
+      } else { this.stitchProgress = Math.max(0, this.stitchProgress - dt); this.hideNeedle(); }
       this.hud(target);
       if (this.time <= 0) { this.time = 0; this.hooks.onDayEnd(); }
     }
@@ -585,6 +763,11 @@ export class Graveyard {
     const sky = new THREE.Color(0x0b1020).lerp(new THREE.Color(0x2a3550), f * 0.8).lerp(new THREE.Color(0x40203a), (1 - f) * 0.4);
     this.scene.background.copy(sky); this.scene.fog.color.copy(sky);
     this.lantern.intensity = 16 + Math.sin(t * 9) * 1.5 + Math.random();
+    // altar candles flicker; a sacrifice makes it flare up
+    this.altarPulse = Math.max(0, this.altarPulse - dt * 0.8);
+    this.altarLight.intensity = 5 + Math.sin(t * 7) * 0.8 + Math.random() * 0.6 + this.altarPulse * 60;
+    this.altarFlames.forEach((f, i) => { f.scale.y = 0.8 + 0.4 * Math.abs(Math.sin(t * 11 + i * 2)); });
+    this.altarSpots.forEach(({ spot }, i) => { spot.position.y = 1.12 + Math.sin(t * 2 + i) * 0.02; spot.rotation.y = t * 0.3; });
     this.hand.position.y = -0.32 + Math.sin(t * 2) * 0.01;
     this.renderer.render(this.scene, this.camera);
   }
@@ -612,6 +795,11 @@ export class Graveyard {
         else p.z = bc.z + Math.sign(bz || 1) * 1.1;
       }
     }
+    {
+      // altar collision (circle)
+      const ax = p.x - ALTAR.x, az = p.z - ALTAR.z, ad = Math.hypot(ax, az);
+      if (ad < 1.4 && ad > 0) { p.x = ALTAR.x + ax / ad * 1.4; p.z = ALTAR.z + az / ad * 1.4; }
+    }
     for (const t of this.tombs) {
       const ddx = p.x - t.x, ddz = p.z - t.z, d = Math.hypot(ddx, ddz);
       if (d < 0.65 && d > 0) { p.x = t.x + ddx / d * 0.65; p.z = t.z + ddz / d * 0.65; }
@@ -633,6 +821,7 @@ export class Graveyard {
           for (const p of state.groundParts) {
             if (claimed.has(p.id)) continue;
             if (Math.abs(p.x - BENCH.x) < benchCount() * 2.4 + 2 && Math.abs(p.z - BENCH.z) < 5) continue;
+            if (Math.hypot(p.x - ALTAR.x, p.z - ALTAR.z) < 3) continue; // leave the altar's gifts alone
             let d = Math.hypot(p.x - o.position.x, p.z - o.position.z);
             if (this.anyBenchFits(p)) d *= 0.4;
             if (d < bestD) { bestD = d; best = p; }
@@ -710,6 +899,13 @@ export class Graveyard {
         const fit = !this.anyBenchFits(p);
         tip = `[E] Pick up ${el}${PART_INFO[p.type].name}, ${sz}${fit ? '  (every mannequin has this slot filled)' : ''}`;
       } else if (target.kind === 'rat') tip = '[E] Pet the rat';
+      else if (target.kind === 'altar') {
+        const n = state.altar.length;
+        if (this.carry.length && n < 2) tip = `[E] Lay ${Math.min(2 - n, this.carry.length) > 1 ? 'two parts' : 'a part'} on the altar (${n}/2)`;
+        else if (n >= 2 && !this.carry.length) tip = '[E] Sacrifice both parts for a random new one   [R] Take them back';
+        else if (n >= 2) tip = 'The altar is full. Free your hands, then press E to sacrifice   [R] Take them back';
+        else tip = `Sacrifice altar (${n}/2): bring two body parts${n ? '   [R] Take it back' : ''}`;
+      }
       else if (target.kind === 'bench') {
         const bb = state.benches[target.obj];
         if (this.carry.length) tip = '[E] Place parts on this mannequin';

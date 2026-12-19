@@ -232,9 +232,16 @@ export class Hunt {
     if (e.hp <= 0) this.kill(e, null);
   }
 
+  // Fast speeds run several small simulation steps per frame, so x10 plays like x1, just faster.
   update(dtReal) {
     if (!this.running) return;
-    const dt = Math.min(0.05, dtReal) * this.speed;
+    const total = Math.min(0.05, dtReal) * this.speed;
+    const steps = Math.max(1, Math.ceil(total / 0.05));
+    for (let i = 0; i < steps && this.running; i++) this.step(total / steps);
+    this.render();
+  }
+
+  step(dt) {
     this.time -= dt;
     this.frenzy = Math.max(0, this.frenzy - dt);
     for (const k in this.cooldowns) this.cooldowns[k] = Math.max(0, this.cooldowns[k] - dt);
@@ -311,7 +318,6 @@ export class Hunt {
     const humansLeft = this.humans.some(h => !h.dead);
     const zombiesLeft = this.zombies.some(z => !z.dead);
     if (this.time <= 0 || !humansLeft || !zombiesLeft) this.finish();
-    this.render();
   }
 
   wander(h, dt) {

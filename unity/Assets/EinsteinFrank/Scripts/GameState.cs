@@ -140,6 +140,7 @@ namespace EinsteinFrank
         public List<Part> incomingParts = new List<Part>(); // parts returned from hunts, placed at dawn
         public List<RatLoot> ratLoot = new List<RatLoot>(); // what the rats found, shown off at dawn
         public int scatteredDay;                             // last day random pieces were scattered
+        public List<Part> altar = new List<Part>();          // up to two parts waiting to be sacrificed
         public List<Bench> benches = new List<Bench>();      // mannequins: placed parts
         public List<string> unlockedAreas = new List<string> { "farm" };
         public IntMap alert = new IntMap(); // area id -> alert level
@@ -206,7 +207,7 @@ namespace EinsteinFrank
         {
             s.sparkUp ??= new IntMap(); s.up ??= new IntMap(); s.alert ??= new IntMap(); s.stats ??= new Stats();
             s.zombies ??= new List<Zombie>(); s.groundParts ??= new List<Part>(); s.incomingParts ??= new List<Part>();
-            s.ratLoot ??= new List<RatLoot>(); s.unlockedAreas ??= new List<string>();
+            s.ratLoot ??= new List<RatLoot>(); s.unlockedAreas ??= new List<string>(); s.altar ??= new List<Part>();
             if (!s.unlockedAreas.Contains("farm")) s.unlockedAreas.Add("farm");
             s.benches ??= new List<Bench>();
             while (s.benches.Count < MaxBenches) s.benches.Add(new Bench());
