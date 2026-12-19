@@ -187,6 +187,7 @@ export class Graveyard {
       const n = state.day === 1 ? 12 : 8;
       for (let i = 0; i < n; i++) state.groundParts.push(this.makePart(true));
     }
+    this.ensureFullSet(false);
     for (const p of state.incomingParts) { this.placeNear(p); state.groundParts.push(p); }
     state.incomingParts = [];
     for (const p of state.groundParts) this.addPartObj(p);
@@ -206,11 +207,33 @@ export class Graveyard {
     if (document.pointerLockElement) document.exitPointerLock();
   }
 
-  makePart(nearTomb = true) {
+  // Slots (of the nine every zombie needs) that no part anywhere in the world can fill.
+  missingSlots() {
+    const have = new Set();
+    for (const p of state.groundParts) have.add(p.type);
+    for (const p of this.carry) have.add(p.type);
+    for (const p of state.incomingParts) have.add(p.type);
+    for (const l of state.ratLoot || []) if (l.kind === 'part') have.add(l.part.type);
+    for (const r of this.rats || []) { if (r.part) have.add(r.part.type); if (r.loot && r.loot.kind === 'part') have.add(r.loot.part.type); }
+    for (const b of state.benches.slice(0, benchCount())) for (const k of Object.keys(b.parts)) have.add(baseType(k));
+    return SLOTS.filter(s => !have.has(s));
+  }
+
+  // Always keep enough parts around for at least one full zombie to be built.
+  ensureFullSet(addToScene = false) {
+    for (const type of this.missingSlots()) {
+      const p = this.makePart(true, type);
+      state.groundParts.push(p);
+      if (addToScene && this.running) this.addPartObj(p, true);
+    }
+  }
+
+  makePart(nearTomb = true, forceType = null) {
     const benches = state.benches.slice(0, benchCount());
     const missing = SLOTS.filter(s => benches.some(b => !b.parts[s]));
     let type, size;
-    if (Math.random() < 0.06) type = 'brain';
+    if (forceType) type = forceType;
+    else if (Math.random() < 0.06) type = 'brain';
     else if (missing.length && Math.random() < attuneBias()) type = pick(missing);
     else type = pick(SLOTS);
     const sized = benches.filter(b => b.size);
@@ -423,11 +446,7 @@ export class Graveyard {
 
   fitReason(p, b) {
     if (p.type === 'brain') return b.parts.brain ? 'This mannequin already has a brain.' : null;
-    if (b.parts[p.type]) {
-      const ex = EXTRA_OF[p.type];
-      if (ex && !b.parts[ex]) return null; // a second limb on the same side: clumsy but allowed
-      return `This mannequin already has ${PART_INFO[p.type].name.toLowerCase()}${ex ? ' and an extra one' : ''}.`;
-    }
+    if (b.parts[p.type]) return `This mannequin already has ${PART_INFO[p.type].name.toLowerCase()}.`;
     return null;
   }
 
@@ -444,8 +463,7 @@ export class Graveyard {
       const r = this.fitReason(p, b);
       if (r) { keep.push(p); reason = r; continue; }
       if (p.type === 'torso' || (!b.size && p.type !== 'brain')) b.size = p.size;
-      const slot = b.parts[p.type] ? EXTRA_OF[p.type] : p.type;
-      b.parts[slot] = { size: p.size, element: p.element, seed: p.seed };
+      b.parts[p.type] = { size: p.size, element: p.element, seed: p.seed };
       placed++;
     }
     this.carry = keep;
@@ -522,6 +540,7 @@ export class Graveyard {
       this.spawnTimer += dt;
       if (this.spawnTimer >= spawnInterval()) {
         this.spawnTimer = 0;
+        this.ensureFullSet(true);
         if (state.groundParts.length < MAX_GROUND) {
           const p = this.makePart(true); state.groundParts.push(p); this.addPartObj(p, true);
         }
