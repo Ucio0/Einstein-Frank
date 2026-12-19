@@ -5,7 +5,7 @@ import { state, settings, lvl, slvl } from './state.js';
 import { initAudio, applyVolumes, sfx } from './audio.js';
 import { Graveyard } from './graveyard.js';
 import { Hunt, abilityLevel, abilityCooldown } from './hunt.js';
-import { createZombie, zombieStats, displayName, partUpgradeCost, randomName, intelligence, refuseChance, desertChance, xpToLevel } from './zombie.js';
+import { benchQuality, createZombie, zombieStats, displayName, partUpgradeCost, randomName, intelligence, refuseChance, desertChance, xpToLevel } from './zombie.js';
 
 const $ = id => document.getElementById(id);
 const show = id => $(id).classList.remove('hidden');
@@ -30,7 +30,7 @@ const gy = new Graveyard($('world'), {
   toast,
   onHud: updateHud,
   onDayEnd: () => endDay(),
-  onStitched: () => openStitch(),
+  onStitched: i => openStitch(i),
 });
 const hunt = new Hunt($('huntCanvas'), { onEnd: showResults });
 
@@ -42,10 +42,11 @@ function updateHud(h) {
   bar.style.display = h.stitch > 0 ? 'block' : 'none';
   bar.firstElementChild.style.width = `${h.stitch * 100}%`;
   $('carry').innerHTML = `<b>Carrying ${h.carry.length}/${h.capacity}</b>` + h.carry.map(p => `<div>${p.element ? ELEMENTS[p.element].name + ' ' : ''}${PART_INFO[p.type].name}${lvl('lens') ? ' (' + SIZE_NAMES[p.size] + ' ' + p.size + ')' : ''}</div>`).join('');
-  const b = h.bench;
-  $('benchPanel').innerHTML = `<b>Mannequin${b.size ? ' \u2022 ' + SIZE_NAMES[b.size] + ' body' : ''}</b>` +
-    SLOTS.map(s => `<div class="slot ${b.parts[s] ? 'done' : 'todo'}"><span>${PART_INFO[s].name}</span><span>${b.parts[s] ? '\u2714' : ''}</span></div>`).join('') +
-    `<div class="slot ${b.parts.brain ? 'done' : 'todo'}"><span>Brain (optional)</span><span>${b.parts.brain ? '\u2714' : ''}</span></div>`;
+  $('benchPanel').innerHTML = h.benches.map((b, i) => {
+    const n = SLOTS.filter(s => b.parts[s]).length;
+    const q = benchQuality(b);
+    return `<div class="slot ${n === 9 ? 'done' : 'todo'}"><span>Mannequin ${i + 1}</span><span>${n}/9${b.parts.brain ? ' +brain' : ''}${n === 9 || b.size ? ' \u2022 ' + Math.round(q * 100) + '%' : ''}</span></div>`;
+  }).join('') + '<div class="small">Any part fits. Mismatched sizes only lower quality.</div>';
   $('clickToPlay').classList.toggle('hidden', document.pointerLockElement === $('world') || modal);
 }
 
@@ -143,16 +144,18 @@ window.addEventListener('keydown', e => {
 
 // ---------- stitching ----------
 let stitchClass = 'brawler';
-function openStitch() {
+let stitchBench = 0;
+function openStitch(i) {
   modal = true; gy.paused = true;
-  const b = state.bench;
+  stitchBench = i;
+  const b = state.benches[i];
+  stitchClass = 'brawler';
   const preview = createZombie(b, '', stitchClass);
   const hasBrain = !!b.parts.brain;
-  stitchClass = 'brawler';
   $('zName').value = '';
   const parts = SLOTS.map(s => `${PART_INFO[s].name}: ${SIZE_NAMES[b.parts[s].size]}${b.parts[s].element ? ' (' + ELEMENTS[b.parts[s].element].name + ')' : ''}`).join(' \u2022 ');
   $('stitchInfo').innerHTML = `<p class="small">${parts}</p>` +
-    (preview.mutations.length ? `<p>Mutations: ${preview.mutations.map(m => `<span class="tag mut" title="${MUTATIONS[m].desc}">${MUTATIONS[m].name}</span>`).join('')}</p>` : '') +
+    `<p>Quality: <b>${Math.round(preview.quality * 100)}%</b>${preview.quality < 0.995 ? ' (mismatched sizes)' : ''}</p>` + (preview.mutations.length ? `<p>Mutations: ${preview.mutations.map(m => `<span class="tag mut" title="${MUTATIONS[m].desc}">${MUTATIONS[m].name}</span>`).join('')}</p>` : '') +
     (hasBrain ? `<p class="tag warn">It has a brain (size ${b.parts.brain.size}). It will think for itself, and may refuse orders.</p>` : '<p class="small">Brainless: loyal and obedient.</p>');
   renderClassPick();
   show('stitch');
@@ -169,17 +172,17 @@ function renderClassPick() {
     btn.onclick = () => { stitchClass = id; renderClassPick(); };
     $('classPick').appendChild(btn);
   }
-  const z = createZombie(state.bench, '', stitchClass);
+  const z = createZombie(state.benches[stitchBench], '', stitchClass);
   const st = zombieStats(z);
   $('stitchStats').innerHTML = `<p class="small">${CLASSES[stitchClass].desc}</p><p>HP ${st.hp} \u2022 Attack ${st.atk} \u2022 Speed ${st.speed}${st.range ? ' \u2022 Ranged' : ''} \u2022 Passive: <span class="tag pas" title="${PASSIVES[z.passives[0]].desc}">pending</span></p>`;
   $('stitchStats').dataset.preview = '1';
 }
 $('btnRandName').onclick = () => { $('zName').value = randomName(); };
 $('btnRise').onclick = () => {
-  const z = createZombie(state.bench, $('zName').value, stitchClass);
+  const z = createZombie(state.benches[stitchBench], $('zName').value, stitchClass);
   state.zombies.push(z);
   state.stats.zombiesMade++;
-  state.bench = { size: 0, parts: {} };
+  state.benches[stitchBench] = { size: 0, parts: {} };
   hide('stitch');
   gy.rebuildMannequin(); gy.rebuildLineup();
   modal = false; gy.paused = false;
@@ -319,7 +322,7 @@ function renderArmy(body) {
     const c = el('div', 'card zcard');
     const refuse = Math.round(refuseChance(z) * 100), desert = Math.round(desertChance(z) * 100);
     c.innerHTML = `<h4>${displayName(z)} <span class="small">Lv${z.level} ${CLASSES[z.cls].name}</span></h4>` +
-      `<div>HP ${st.hp} \u2022 ATK ${st.atk} \u2022 SPD ${st.speed}</div>` +
+      `<div>HP ${st.hp} \u2022 ATK ${st.atk} \u2022 SPD ${st.speed}${z.quality < 0.995 ? ` \u2022 <span class="tag warn">Quality ${Math.round(z.quality * 100)}%</span>` : ''}</div>` +
       `<div class="small">XP ${z.xp.toFixed(1)}/${xpToLevel(z)} \u2022 ${z.hunts} hunts \u2022 ${z.kills} kills</div>` +
       z.mutations.map(m => `<span class="tag mut" title="${MUTATIONS[m].desc}">${MUTATIONS[m].name}</span>`).join('') +
       z.passives.map(p => `<span class="tag pas" title="${PASSIVES[p].desc}">${PASSIVES[p].name}: ${PASSIVES[p].desc}</span>`).join('') +

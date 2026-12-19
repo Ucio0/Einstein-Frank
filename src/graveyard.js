@@ -3,14 +3,15 @@ import * as THREE from 'three';
 import { SLOTS, PART_INFO, SIZE_NAMES, ELEMENTS, DAY_SECONDS } from './data.js';
 import {
   state, settings, lvl, carryCapacity, walkSpeed, spawnInterval, attuneBias, stitchTime,
-  ratCount, ratSpeed, elementChance, mutationRange,
+  ratCount, ratSpeed, elementChance, benchCount,
 } from './state.js';
 import { partMesh, bodyMesh, ratMesh, labelSprite, sizeLabel, sizeScale } from './bodymesh.js';
 import { sfx } from './audio.js';
-import { displayName } from './zombie.js';
+import { displayName, benchQuality } from './zombie.js';
 
 const BOUNDS = 30;
 const BENCH = new THREE.Vector3(0, 0, -3);
+const benchPos = i => new THREE.Vector3((i - (benchCount() - 1) / 2) * 4.4, 0, BENCH.z);
 const RAT_DROP = new THREE.Vector3(3, 0, -2);
 const REACH = 3.2;
 const MAX_GROUND = 45;
@@ -76,7 +77,7 @@ export class Graveyard {
     const dirt = new THREE.MeshStandardMaterial({ color: 0x3a2a1c, roughness: 1 });
     for (let i = 0; i < 70; i++) {
       let x, z;
-      do { x = rand(-BOUNDS + 2, BOUNDS - 2); z = rand(-BOUNDS + 2, BOUNDS - 2); } while (Math.hypot(x - BENCH.x, z - BENCH.z) < 8);
+      do { x = rand(-BOUNDS + 2, BOUNDS - 2); z = rand(-BOUNDS + 2, BOUNDS - 2); } while (Math.hypot(x - BENCH.x, z - BENCH.z) < 14);
       const t = new THREE.Group();
       if (Math.random() < 0.7) {
         const slab = new THREE.Mesh(new THREE.BoxGeometry(0.8, rand(0.9, 1.4), 0.2), stone);
@@ -118,33 +119,17 @@ export class Graveyard {
       s.add(tree);
     }
 
-    // Workbench with lantern
-    const wood = new THREE.MeshStandardMaterial({ color: 0x5a3b22, roughness: 0.9, flatShading: true });
-    const bench = new THREE.Group();
-    const top = new THREE.Mesh(new THREE.BoxGeometry(3, 0.15, 1.4), wood); top.position.y = 0.9; bench.add(top);
-    for (const [x, z] of [[-1.35, -0.6], [1.35, -0.6], [-1.35, 0.6], [1.35, 0.6]]) {
-      const leg = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.9, 0.15), wood); leg.position.set(x, 0.45, z); bench.add(leg);
-    }
-    const tools = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.08, 0.2), new THREE.MeshStandardMaterial({ color: 0x888888, metalness: 0.8 }));
-    tools.position.set(1, 1.02, 0.3); bench.add(tools);
-    bench.position.copy(BENCH);
-    s.add(bench);
-    this.lantern = new THREE.PointLight(0xffb060, 18, 14, 1.6);
-    this.lantern.position.set(BENCH.x - 1.2, 1.6, BENCH.z + 0.4);
+    // Workbenches are built per run in buildBenches(); shared lights live here.
+    this.wood = new THREE.MeshStandardMaterial({ color: 0x5a3b22, roughness: 0.9, flatShading: true });
+    this.benchGroup = new THREE.Group(); s.add(this.benchGroup);
+    this.lantern = new THREE.PointLight(0xffb060, 24, 22, 1.4);
+    this.lantern.position.set(0, 2.4, BENCH.z + 1.2);
     s.add(this.lantern);
-    const lanternMesh = new THREE.Mesh(new THREE.SphereGeometry(0.12, 8, 6), new THREE.MeshBasicMaterial({ color: 0xffc070 }));
-    lanternMesh.position.copy(this.lantern.position).y -= 0.15; s.add(lanternMesh);
-    // Lightning rod
     const rod = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 6, 6), iron);
-    rod.position.set(BENCH.x + 1.8, 3, BENCH.z - 0.8); s.add(rod);
+    rod.position.set(0, 3, BENCH.z - 2.5); s.add(rod);
     this.zapLight = new THREE.PointLight(0xa0d0ff, 0, 30);
     this.zapLight.position.set(BENCH.x, 4, BENCH.z); s.add(this.zapLight);
-
-    // Mannequin stand
-    this.mannequinRoot = new THREE.Group();
-    this.mannequinRoot.position.set(BENCH.x, 0.97, BENCH.z);
-    this.mannequinRoot.scale.setScalar(0.62);
-    s.add(this.mannequinRoot);
+    this.mannequins = [];
 
     // Rat burrow
     const burrow = new THREE.Mesh(new THREE.CircleGeometry(0.5, 12), new THREE.MeshBasicMaterial({ color: 0x050505 }));
@@ -199,7 +184,7 @@ export class Graveyard {
     for (const p of state.incomingParts) { this.placeNear(p); state.groundParts.push(p); }
     state.incomingParts = [];
     for (const p of state.groundParts) this.addPartObj(p);
-    this.rebuildMannequin();
+    this.buildBenches();
     this.rebuildLineup();
     this.rebuildRats();
     this.rebuildHand();
@@ -208,20 +193,21 @@ export class Graveyard {
   stop() {
     this.running = false;
     // Anything still carried is dropped at the bench so it is not lost.
-    for (const p of this.carry) { p.x = BENCH.x + rand(-2, 2); p.z = BENCH.z + rand(1.5, 2.5); state.groundParts.push(p); }
+    for (const p of this.carry) { p.x = rand(-4, 4); p.z = BENCH.z + rand(1.5, 2.5); state.groundParts.push(p); }
     this.carry = [];
     for (const r of this.rats) if (r.part) { r.part.x = r.obj.position.x; r.part.z = r.obj.position.z; state.groundParts.push(r.part); r.part = null; }
     if (document.pointerLockElement) document.exitPointerLock();
   }
 
   makePart(nearTomb = true) {
-    const bench = state.bench;
-    const missing = SLOTS.filter(s => !bench.parts[s]);
+    const benches = state.benches.slice(0, benchCount());
+    const missing = SLOTS.filter(s => benches.some(b => !b.parts[s]));
     let type, size;
     if (Math.random() < 0.06) type = 'brain';
     else if (missing.length && Math.random() < attuneBias()) type = pick(missing);
     else type = pick(SLOTS);
-    if (bench.size && Math.random() < attuneBias()) size = bench.size;
+    const sized = benches.filter(b => b.size);
+    if (sized.length && Math.random() < attuneBias()) size = pick(sized).size;
     else {
       const w = [30, 27, 22, 14, 7]; let r = Math.random() * 100; size = 1;
       for (let i = 0; i < 5; i++) { if ((r -= w[i]) < 0) { size = i + 1; break; } }
@@ -262,15 +248,40 @@ export class Graveyard {
     if (g) { this.scene.remove(g); this.partObjs.delete(p.id); }
   }
 
-  rebuildMannequin() {
-    this.mannequinRoot.clear();
-    const b = state.bench;
-    const body = bodyMesh(b.parts, { ghostSize: b.size || 3, seed: 7 });
-    this.mannequinRoot.add(body);
-    if (b.size) {
-      const l = labelSprite(lvl('lens') ? `${SIZE_NAMES[b.size]} (${b.size})` : SIZE_NAMES[b.size], '#bff', 1.4);
-      l.position.y = 3.1; this.mannequinRoot.add(l);
+  buildBenches() {
+    this.benchGroup.clear();
+    this.mannequins = [];
+    const n = benchCount();
+    for (let i = 0; i < n; i++) {
+      const pos = benchPos(i);
+      const bench = new THREE.Group();
+      const top = new THREE.Mesh(new THREE.BoxGeometry(3, 0.15, 1.4), this.wood); top.position.y = 0.9; bench.add(top);
+      for (const [x, z] of [[-1.35, -0.6], [1.35, -0.6], [-1.35, 0.6], [1.35, 0.6]]) {
+        const leg = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.9, 0.15), this.wood); leg.position.set(x, 0.45, z); bench.add(leg);
+      }
+      bench.position.copy(pos);
+      this.benchGroup.add(bench);
+      const root = new THREE.Group();
+      root.position.set(pos.x, 0.97, pos.z);
+      root.scale.setScalar(0.62);
+      this.benchGroup.add(root);
+      this.mannequins.push(root);
     }
+    this.rebuildMannequin();
+  }
+
+  rebuildMannequin() {
+    this.mannequins.forEach((root, i) => {
+      root.clear();
+      const b = state.benches[i];
+      const body = bodyMesh(b.parts, { ghostSize: b.size || 3, seed: 7 + i });
+      root.add(body);
+      const q = benchQuality(b);
+      if (b.size) {
+        const l = labelSprite(q < 0.995 ? `Quality ${Math.round(q * 100)}%` : 'Perfect fit', q < 0.995 ? '#ffd27a' : '#bff', 1.2);
+        l.position.y = 3.1; root.add(l);
+      }
+    });
   }
 
   rebuildLineup() {
@@ -324,7 +335,7 @@ export class Graveyard {
       const score = c * 2 - d * 0.1;
       if (score > bestScore) { bestScore = score; best = { kind, obj }; }
     };
-    consider('bench', null, new THREE.Vector3(BENCH.x, 1.2, BENCH.z), 3.8, 0.75);
+    for (let i = 0; i < benchCount(); i++) { const bp = benchPos(i); consider('bench', i, new THREE.Vector3(bp.x, 1.2, bp.z), 3.4, 0.8); }
     for (const g of this.partObjs.values()) if (!g.userData.rise) consider('part', g, g.position);
     for (const r of this.rats) consider('rat', r, new THREE.Vector3(r.obj.position.x, 0.25, r.obj.position.z), REACH, 0.92);
     return best;
@@ -336,8 +347,8 @@ export class Graveyard {
     if (t.kind === 'part') this.pickUp(t.obj.userData.part);
     else if (t.kind === 'rat') this.petRat(t.obj);
     else if (t.kind === 'bench') {
-      if (this.carry.length) this.deposit();
-      else if (this.benchFull()) { /* stitching is handled in update while E is held */ }
+      if (this.carry.length) this.deposit(t.obj);
+      else if (this.benchFull(t.obj)) { /* stitching is handled in update while E is held */ }
       else this.hooks.toast('The mannequin is waiting for body parts.');
     }
   }
@@ -363,24 +374,25 @@ export class Graveyard {
     sfx.drop();
   }
 
-  fitReason(p) {
-    const b = state.bench;
-    if (p.type === 'brain') return b.parts.brain ? 'The mannequin already has a brain.' : null;
-    if (b.parts[p.type]) return `The mannequin already has ${PART_INFO[p.type].name.toLowerCase()}.`;
-    if (!b.size) return null;
-    const diff = p.size - b.size;
-    if (Math.abs(diff) <= mutationRange()) return null;
-    return `${PART_INFO[p.type].name} is too ${diff > 0 ? 'big' : 'small'} for this body.`;
+  fitReason(p, b) {
+    if (p.type === 'brain') return b.parts.brain ? 'This mannequin already has a brain.' : null;
+    if (b.parts[p.type]) return `This mannequin already has ${PART_INFO[p.type].name.toLowerCase()}.`;
+    return null;
   }
 
-  deposit() {
-    const b = state.bench;
+  anyBenchFits(p) {
+    for (let i = 0; i < benchCount(); i++) if (!this.fitReason(p, state.benches[i])) return true;
+    return false;
+  }
+
+  deposit(i) {
+    const b = state.benches[i];
     let placed = 0, reason = null;
     const keep = [];
     for (const p of this.carry) {
-      const r = this.fitReason(p);
+      const r = this.fitReason(p, b);
       if (r) { keep.push(p); reason = r; continue; }
-      if (p.type !== 'brain' && !b.size) b.size = p.size;
+      if (p.type === 'torso' || (!b.size && p.type !== 'brain')) b.size = p.size;
       b.parts[p.type] = { size: p.size, element: p.element, seed: p.seed };
       placed++;
     }
@@ -388,44 +400,48 @@ export class Graveyard {
     this.rebuildHand();
     if (placed) { this.rebuildMannequin(); sfx.deposit(); }
     if (reason) { this.hooks.toast(reason); if (!placed) sfx.wrong(); }
-    if (this.benchFull() && placed) this.hooks.toast('All parts in place! Hold E at the bench to stitch and zap it to life.');
+    if (this.benchFull(i) && placed) {
+      const q = benchQuality(b);
+      this.hooks.toast(q < 0.995 ? `All parts in place. Mismatched sizes make it ${Math.round((1 - q) * 100)}% weaker. Hold E to stitch it anyway.` : 'A perfect fit! Hold E at the bench to stitch and zap it to life.');
+    }
   }
 
   clearBench() {
     const t = this.lookTarget();
     if (!t || t.kind !== 'bench') return;
-    const b = state.bench;
+    const i = t.obj, b = state.benches[i], bp0 = benchPos(i);
     const keys = Object.keys(b.parts);
     if (!keys.length) return;
     for (const k of keys) {
       const bp = b.parts[k];
-      const p = { id: state.nextPartId++, type: k, size: bp.size, element: bp.element, seed: bp.seed, x: BENCH.x + rand(-2, 2), z: BENCH.z + rand(1.3, 2.6), rot: rand(0, 6.28) };
+      const p = { id: state.nextPartId++, type: k, size: bp.size, element: bp.element, seed: bp.seed, x: bp0.x + rand(-1.5, 1.5), z: bp0.z + rand(1.3, 2.6), rot: rand(0, 6.28) };
       state.groundParts.push(p); this.addPartObj(p);
     }
-    state.bench = { size: 0, parts: {} };
+    state.benches[i] = { size: 0, parts: {} };
     this.rebuildMannequin();
     sfx.drop();
     this.hooks.toast('You pulled every part off the mannequin.');
   }
 
-  benchFull() { return SLOTS.every(s => state.bench.parts[s]); }
+  benchFull(i) { return SLOTS.every(s => state.benches[i].parts[s]); }
 
-  completeStitch() {
+  completeStitch(i) {
     this.stitchProgress = 0;
+    const bp0 = benchPos(i);
     this.flash = 1;
     sfx.zap();
     setTimeout(() => sfx.groan(), 500);
     // lightning bolt points
     const pts = [];
-    let x = BENCH.x + 1.8, y = 6, z = BENCH.z - 0.8;
+    let x = bp0.x + 1.8, y = 6, z = bp0.z - 0.8;
     pts.push(new THREE.Vector3(x, 25, z));
     for (let i = 0; i < 10; i++) { pts.push(new THREE.Vector3(x + rand(-1, 1), 25 - i * 2.2, z + rand(-1, 1))); }
-    pts.push(new THREE.Vector3(BENCH.x, 1.8, BENCH.z));
+    pts.push(new THREE.Vector3(bp0.x, 1.8, bp0.z));
     this.bolt.geometry.dispose();
     this.bolt.geometry = new THREE.BufferGeometry().setFromPoints(pts);
     this.bolt.visible = true;
     if (document.pointerLockElement) document.exitPointerLock();
-    this.hooks.onStitched();
+    this.hooks.onStitched(i);
   }
 
   petRat(r) {
@@ -460,9 +476,9 @@ export class Graveyard {
       this.updateRats(dt, t);
       // stitching
       const target = this.lookTarget();
-      if (this.keys.e && target && target.kind === 'bench' && this.benchFull() && !this.carry.length) {
+      if (this.keys.e && target && target.kind === 'bench' && this.benchFull(target.obj) && !this.carry.length) {
         this.stitchProgress += dt / stitchTime();
-        if (this.stitchProgress >= 1) { this.keys.e = false; this.completeStitch(); }
+        if (this.stitchProgress >= 1) { this.keys.e = false; this.completeStitch(target.obj); }
       } else this.stitchProgress = Math.max(0, this.stitchProgress - dt);
       this.hud(target);
       if (this.time <= 0) { this.time = 0; this.hooks.onDayEnd(); }
@@ -502,10 +518,12 @@ export class Graveyard {
     p.x = Math.max(-BOUNDS, Math.min(BOUNDS, p.x));
     p.z = Math.max(-BOUNDS, Math.min(BOUNDS, p.z));
     // bench collision (box)
-    const bx = p.x - BENCH.x, bz = p.z - BENCH.z;
-    if (Math.abs(bx) < 1.9 && Math.abs(bz) < 1.1) {
-      if (1.9 - Math.abs(bx) < 1.1 - Math.abs(bz)) p.x = BENCH.x + Math.sign(bx || 1) * 1.9;
-      else p.z = BENCH.z + Math.sign(bz || 1) * 1.1;
+    for (let i = 0; i < benchCount(); i++) {
+      const bc = benchPos(i), bx = p.x - bc.x, bz = p.z - bc.z;
+      if (Math.abs(bx) < 1.9 && Math.abs(bz) < 1.1) {
+        if (1.9 - Math.abs(bx) < 1.1 - Math.abs(bz)) p.x = bc.x + Math.sign(bx || 1) * 1.9;
+        else p.z = bc.z + Math.sign(bz || 1) * 1.1;
+      }
     }
     for (const t of this.tombs) {
       const ddx = p.x - t.x, ddz = p.z - t.z, d = Math.hypot(ddx, ddz);
@@ -527,9 +545,9 @@ export class Graveyard {
           let best = null, bestD = Infinity;
           for (const p of state.groundParts) {
             if (claimed.has(p.id)) continue;
-            if (Math.hypot(p.x - BENCH.x, p.z - BENCH.z) < 6) continue;
+            if (Math.abs(p.x - BENCH.x) < benchCount() * 2.4 + 2 && Math.abs(p.z - BENCH.z) < 5) continue;
             let d = Math.hypot(p.x - o.position.x, p.z - o.position.z);
-            if (!this.fitReason(p)) d *= 0.4;
+            if (this.anyBenchFits(p)) d *= 0.4;
             if (d < bestD) { bestD = d; best = p; }
           }
           r.target = best;
@@ -598,20 +616,21 @@ export class Graveyard {
         const p = target.obj.userData.part;
         const sz = lvl('lens') ? `${SIZE_NAMES[p.size]} (${p.size})` : 'size unknown';
         const el = p.element ? `${ELEMENTS[p.element].name} ` : '';
-        const fit = this.fitReason(p);
-        tip = `[E] Pick up ${el}${PART_INFO[p.type].name}, ${sz}${fit ? '' : '  \u2714 fits'}`;
+        const fit = !this.anyBenchFits(p);
+        tip = `[E] Pick up ${el}${PART_INFO[p.type].name}, ${sz}${fit ? '  (every mannequin has this slot filled)' : ''}`;
       } else if (target.kind === 'rat') tip = '[E] Pet the rat';
       else if (target.kind === 'bench') {
-        if (this.carry.length) tip = '[E] Place parts on the mannequin';
-        else if (this.benchFull()) tip = '[Hold E] Stitch and zap it to life!';
-        else tip = Object.keys(state.bench.parts).length ? '[R] Pull all parts off the mannequin' : 'Mannequin: bring it body parts';
+        const bb = state.benches[target.obj];
+        if (this.carry.length) tip = '[E] Place parts on this mannequin';
+        else if (this.benchFull(target.obj)) tip = `[Hold E] Stitch it (quality ${Math.round(benchQuality(bb) * 100)}%)`;
+        else tip = Object.keys(bb.parts).length ? '[R] Pull all parts off this mannequin' : 'Mannequin: bring it any body parts';
       }
     }
     this.hooks.onHud({
       time: this.time,
       carry: this.carry,
       capacity: carryCapacity(),
-      bench: state.bench,
+      benches: state.benches.slice(0, benchCount()),
       tip,
       stitch: this.stitchProgress,
     });

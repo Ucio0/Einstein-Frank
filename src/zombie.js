@@ -1,6 +1,6 @@
 // Zombie creation and stat calculation.
 import { SLOTS, PASSIVES, CLASSES, MUTATIONS, NAMES } from './data.js';
-import { state, lvl, statMult } from './state.js';
+import { state, lvl, statMult, mismatchPenalty } from './state.js';
 
 const pick = arr => arr[Math.floor(Math.random() * arr.length)];
 
@@ -19,6 +19,21 @@ export function detectMutations(parts) {
   return out;
 }
 
+// Mismatched sizes make a clumsy, weaker zombie. Quality scales every stat.
+export function qualityOf(sizes) {
+  const t = sizes.torso;
+  let diff = 0;
+  for (const k of SLOTS) diff += Math.abs(sizes[k] - t);
+  return Math.max(0.4, 1 - mismatchPenalty() * diff);
+}
+export function benchQuality(bench) {
+  if (!bench.size) return 1;
+  const sizes = {};
+  for (const k of SLOTS) sizes[k] = bench.parts[k] ? bench.parts[k].size : bench.size;
+  sizes.torso = bench.parts.torso ? bench.parts.torso.size : bench.size;
+  return qualityOf(sizes);
+}
+
 export function createZombie(bench, name, cls) {
   const parts = {};
   for (const k of SLOTS) {
@@ -33,6 +48,7 @@ export function createZombie(bench, name, cls) {
     parts,
     brain,
     mutations: detectMutations(parts),
+    quality: qualityOf(Object.fromEntries(SLOTS.map(k => [k, parts[k].size]))),
     passives: [pick(Object.keys(PASSIVES))],
     level: 1,
     xp: 0,
@@ -93,6 +109,8 @@ export function zombieStats(z) {
   if (pas.includes('stride')) speed *= 1.15;
   if (pas.includes('matching') && isMatching(z)) { hp *= 1.15; atk *= 1.15; speed *= 1.15; }
 
+  const q = z.quality == null ? 1 : z.quality;
+  hp *= q; atk *= q; speed *= 0.5 + 0.5 * q;
   const levelMult = 1 + 0.1 * (z.level - 1);
   hp *= levelMult * (1 + 0.1 * lvl('hp')) * statMult();
   atk *= levelMult * (1 + 0.1 * lvl('atk')) * statMult();

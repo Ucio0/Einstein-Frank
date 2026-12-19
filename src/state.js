@@ -26,7 +26,7 @@ export function newRun(prev) {
     nextPartId: 1,
     groundParts: [],   // parts lying in the graveyard
     incomingParts: [], // parts returned from hunts, placed at dawn
-    bench: { size: 0, parts: {} }, // the mannequin: target size and placed parts
+    benches: Array.from({ length: 6 }, () => ({ size: 0, parts: {} })), // mannequins: placed parts
     unlockedAreas: ['farm'],
     alert: {}, // area id -> alert level
     stats: { zombiesMade: 0, humansEaten: 0, zombiesLost: 0 },
@@ -45,6 +45,8 @@ export function load() {
   try {
     const raw = localStorage.getItem(SAVE_KEY);
     state = raw ? Object.assign(newRun(), JSON.parse(raw)) : newRun();
+    delete state.bench;
+    if (!Array.isArray(state.benches) || state.benches.length < 6) state.benches = newRun().benches;
   } catch (e) {
     console.warn('Save could not be read, starting fresh', e);
     state = newRun();
@@ -97,7 +99,8 @@ export const stitchTime = () => 3 * Math.pow(0.8, lvl('stitch'));
 export const ratCount = () => lvl('rats') + slvl('ratking');
 export const ratSpeed = () => 3.2 * (1 + 0.2 * lvl('cheese'));
 export const elementChance = () => 0.04 + 0.03 * lvl('cursed') + 0.03 * slvl('static');
-export const mutationRange = () => [0, 1, 2, 9][lvl('mutation')];
+export const benchCount = () => 2 + lvl('benches');
+export const mismatchPenalty = () => 0.07 * Math.pow(0.7, lvl('mutation'));
 export const goldMult = () => 1 + 0.25 * slvl('profit');
 export const statMult = () => 1 + 0.15 * slvl('bones');
 export const xpMult = () => 1 + 0.5 * slvl('learner');
