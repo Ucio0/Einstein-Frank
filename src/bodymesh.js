@@ -1,10 +1,12 @@
 // Procedural low-poly meshes for body parts, zombies, rats and labels.
 import * as THREE from 'three';
-import { ELEMENTS, SIZE_COLORS } from './data.js';
+import { ELEMENTS, SIZE_COLORS, EXTRA_SLOTS, baseType } from './data.js';
 
 export const sizeScale = s => 0.7 + 0.15 * s;
 
 const FLESH = [0x8fa37a, 0x9aa886, 0x7f9a6e, 0xa3a07f, 0x889c8a];
+// Size set colors (tiny gray, small green, medium blue, large purple, huge orange)
+const SIZE_HEX = [0x8fa37a, 0x9a9aa8, 0x46b04f, 0x3a82d6, 0x8a52d6, 0xe0762a];
 const geo = {
   torso: new THREE.BoxGeometry(0.6, 0.8, 0.35),
   head: new THREE.SphereGeometry(0.25, 12, 10),
@@ -38,12 +40,13 @@ function mesh(g, m, x = 0, y = 0, z = 0) {
 }
 
 // Builds one part centered at the origin, in its "worn" orientation.
-export function partMesh(type, { seed = 0, element = null, ghost = false } = {}) {
-  const flesh = mat(fleshFor(seed), 0, ghost);
+export function partMesh(slot, { seed = 0, element = null, ghost = false, size = 0 } = {}) {
+  const type = baseType(slot);
+  const flesh = mat(size ? SIZE_HEX[size] : fleshFor(seed), 0, ghost);
   const g = new THREE.Group();
   switch (type) {
     case 'torso':
-      g.add(mesh(geo.torso, ghost ? flesh : mat(0x5a4a3a, 0, false)));
+      g.add(mesh(geo.torso, flesh));
       if (!ghost) { const s = mesh(geo.stitch, mat(0x222222)); s.position.set(0, 0.1, 0.18); g.add(s); }
       break;
     case 'head': g.add(mesh(geo.head, flesh)); break;
@@ -66,7 +69,7 @@ export function partMesh(type, { seed = 0, element = null, ghost = false } = {})
       break;
     }
     case 'legL': case 'legR':
-      g.add(mesh(geo.leg, mat(0x3d4a5c, 0, ghost)), mesh(geo.foot, mat(0x2a2420, 0, ghost), 0, -0.44, 0.05));
+      g.add(mesh(geo.leg, flesh), mesh(geo.foot, mat(0x2a2420, 0, ghost), 0, -0.44, 0.05));
       break;
     case 'brain': g.add(mesh(geo.brain, mat(0xf2a0b8, 0x401020, ghost))); break;
   }
@@ -77,6 +80,7 @@ export function partMesh(type, { seed = 0, element = null, ghost = false } = {})
 const LAYOUT = {
   torso: [0, 1.3, 0], head: [0, 1.95, 0], ears: [0, 1.97, 0], eyes: [0, 2.0, 0.22], mouth: [0, 1.86, 0.22],
   armL: [-0.42, 1.32, 0], armR: [0.42, 1.32, 0], legL: [-0.17, 0.45, 0], legR: [0.17, 0.45, 0], brain: [0, 2.22, 0],
+  armL2: [-0.62, 1.25, 0.12], armR2: [0.62, 1.25, 0.12], legL2: [-0.32, 0.45, 0.14], legR2: [0.32, 0.45, 0.14],
 };
 
 // parts: { slot: {size, element, seed} }. ghostSize: draw empty slots as wireframe at this size.
@@ -84,14 +88,15 @@ export function bodyMesh(parts, { ghostSize = 0, seed = 0, wide = 1 } = {}) {
   const g = new THREE.Group();
   for (const slot of Object.keys(LAYOUT)) {
     const p = parts[slot];
-    if (!p && (!ghostSize || slot === 'brain')) continue;
+    if (!p && (!ghostSize || slot === 'brain' || EXTRA_SLOTS.includes(slot))) continue;
     const size = p ? p.size : ghostSize;
-    const m = partMesh(slot, { seed: seed + slot.length, element: p && p.element, ghost: !p });
+    const m = partMesh(slot, { seed: seed + slot.length, element: p && p.element, ghost: !p, size: p ? p.size : 0 });
     const s = sizeScale(size);
     m.scale.setScalar(s);
     const [x, y, z] = LAYOUT[slot];
     m.position.set(x * wide, y, z);
     if (slot === 'torso') m.scale.x *= wide;
+    if (EXTRA_SLOTS.includes(slot)) m.scale.multiplyScalar(0.9);
     g.add(m);
   }
   return g;

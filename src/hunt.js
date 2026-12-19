@@ -1,6 +1,6 @@
 // Night phase: zombies raid a human settlement on a 2D battlefield.
-import { HUMANS, ABILITIES, HUNT_SECONDS, SLOTS } from './data.js';
-import { state, lvl, goldMult, xpMult, addGold } from './state.js';
+import { HUMANS, ABILITIES, HUNT_SECONDS, SLOTS, AREAS, baseType, SIZE_COLORS } from './data.js';
+import { state, lvl, goldMult, xpMult, addGold, ratCount } from './state.js';
 import { zombieStats, refuseChance, desertChance, xpToLevel, displayName, intelligence } from './zombie.js';
 import { sfx } from './audio.js';
 
@@ -329,8 +329,8 @@ export class Hunt {
       if (z.dead) {
         // the fallen leave one or two body parts behind for you
         let n = 1 + (Math.random() < 0.5 ? 1 : 0) + (ref.passives.includes('scavenger') ? 1 : 0);
-        const slots = SLOTS.slice().sort(() => Math.random() - 0.5).slice(0, n);
-        for (const s of slots) state.incomingParts.push({ id: state.nextPartId++, type: s, size: ref.parts[s].size, element: ref.parts[s].element, seed: Math.floor(Math.random() * 1000), x: 0, z: 0, rot: 0 });
+        const slots = Object.keys(ref.parts).sort(() => Math.random() - 0.5).slice(0, n);
+        for (const s of slots) state.incomingParts.push({ id: state.nextPartId++, type: baseType(s), size: ref.parts[s].size, element: ref.parts[s].element, seed: Math.floor(Math.random() * 1000), x: 0, z: 0, rot: 0 });
         r.parts += slots.length;
         state.stats.zombiesLost++;
       } else {
@@ -346,6 +346,21 @@ export class Hunt {
             r.levelUps.push(`${displayName(ref)} learned a second passive!`);
           }
         }
+      }
+    }
+    // Rats scurry around the battlefield and bring back loot: waiting for pets at dawn.
+    state.ratLoot = [];
+    const tier = Math.max(0, AREAS.findIndex(a => a.id === this.area.id));
+    for (let i = 0; i < ratCount(); i++) {
+      if (Math.random() < 0.6) {
+        const amount = Math.max(2, Math.round(4 * Math.pow(3, tier) * (0.7 + Math.random() * 0.8) * goldMult()));
+        state.ratLoot.push({ kind: 'gold', amount });
+        r.ratGold = (r.ratGold || 0) + amount;
+      } else {
+        const type = Math.random() < 0.05 ? 'brain' : pick(SLOTS);
+        const size = 1 + Math.floor(Math.random() * Math.min(5, 2 + tier));
+        state.ratLoot.push({ kind: 'part', part: { id: state.nextPartId++, type, size, element: null, seed: Math.floor(Math.random() * 1000), x: 0, z: 0, rot: 0 } });
+        r.ratParts = (r.ratParts || 0) + 1;
       }
     }
     const deadIds = new Set(this.zombies.filter(z => z.dead).map(z => z.ref.id));
@@ -424,7 +439,7 @@ export class Hunt {
   drawZombie(z) {
     const c = this.ctx;
     const rx = z.r * z.wide, ry = z.r * z.tall;
-    c.fillStyle = z.heals ? '#6b9a4a' : z.ranged ? '#7aa35a' : z.taunt ? '#5f7a5a' : '#8fa37a';
+    c.fillStyle = SIZE_COLORS[z.ref.parts.torso.size] || '#8fa37a';
     if (this.frenzy > 0) { c.fillStyle = '#c0704a'; }
     c.beginPath(); c.ellipse(z.x, z.y, rx, ry, 0, 0, Math.PI * 2); c.fill();
     c.strokeStyle = '#2a3020'; c.lineWidth = 2; c.stroke(); c.lineWidth = 1;

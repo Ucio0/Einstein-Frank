@@ -1,20 +1,20 @@
 // Day phase: first-person graveyard where you gather body parts and stitch zombies.
 import * as THREE from 'three';
-import { SLOTS, PART_INFO, SIZE_NAMES, ELEMENTS, DAY_SECONDS } from './data.js';
+import { SLOTS, EXTRA_SLOTS, EXTRA_OF, baseType, PART_INFO, SIZE_NAMES, ELEMENTS, DAY_SECONDS } from './data.js';
 import {
   state, settings, lvl, carryCapacity, walkSpeed, spawnInterval, attuneBias, stitchTime,
-  ratCount, ratSpeed, elementChance, benchCount,
+  ratCount, ratSpeed, elementChance, benchCount, addGold,
 } from './state.js';
 import { partMesh, bodyMesh, ratMesh, labelSprite, sizeLabel, sizeScale } from './bodymesh.js';
 import { sfx } from './audio.js';
 import { displayName, benchQuality } from './zombie.js';
 
-const BOUNDS = 30;
+const BOUNDS = 16;
 const BENCH = new THREE.Vector3(0, 0, -3);
 const benchPos = i => new THREE.Vector3((i - (benchCount() - 1) / 2) * 4.4, 0, BENCH.z);
-const RAT_DROP = new THREE.Vector3(3, 0, -2);
+const RAT_DROP = new THREE.Vector3(-9, 0, 8);
 const REACH = 3.2;
-const MAX_GROUND = 45;
+const MAX_GROUND = 30;
 
 const rand = (a, b) => a + Math.random() * (b - a);
 const pick = arr => arr[Math.floor(Math.random() * arr.length)];
@@ -75,9 +75,9 @@ export class Graveyard {
     this.tombs = [];
     const stone = new THREE.MeshStandardMaterial({ color: 0x6b6f75, roughness: 1, flatShading: true });
     const dirt = new THREE.MeshStandardMaterial({ color: 0x3a2a1c, roughness: 1 });
-    for (let i = 0; i < 70; i++) {
+    for (let i = 0; i < 32; i++) {
       let x, z;
-      do { x = rand(-BOUNDS + 2, BOUNDS - 2); z = rand(-BOUNDS + 2, BOUNDS - 2); } while (Math.hypot(x - BENCH.x, z - BENCH.z) < 14);
+      do { x = rand(-BOUNDS + 2, BOUNDS - 2); z = rand(-BOUNDS + 2, BOUNDS - 2); } while ((Math.abs(x - BENCH.x) < 13 && Math.abs(z - BENCH.z) < 4.5) || Math.hypot(x, z - 3) < 3 || Math.hypot(x - RAT_DROP.x, z - RAT_DROP.z) < 3);
       const t = new THREE.Group();
       if (Math.random() < 0.7) {
         const slab = new THREE.Mesh(new THREE.BoxGeometry(0.8, rand(0.9, 1.4), 0.2), stone);
@@ -106,7 +106,7 @@ export class Graveyard {
     }
     // Dead trees
     const bark = new THREE.MeshStandardMaterial({ color: 0x2a2018, roughness: 1, flatShading: true });
-    for (let i = 0; i < 14; i++) {
+    for (let i = 0; i < 9; i++) {
       const tree = new THREE.Group();
       const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.3, 5, 6), bark); trunk.position.y = 2.5; tree.add(trunk);
       for (let j = 0; j < 4; j++) {
@@ -114,7 +114,7 @@ export class Graveyard {
         br.position.set(0, 3 + j * 0.5, 0); br.rotation.z = rand(0.6, 1.2) * (j % 2 ? 1 : -1); br.rotation.y = rand(0, 6);
         tree.add(br);
       }
-      const a = rand(0, Math.PI * 2), r = rand(BOUNDS - 6, BOUNDS);
+      const a = rand(0, Math.PI * 2), r = rand(BOUNDS - 3, BOUNDS);
       tree.position.set(Math.cos(a) * r, 0, Math.sin(a) * r);
       s.add(tree);
     }
@@ -180,7 +180,13 @@ export class Graveyard {
     this.yaw = 0; this.pitch = -0.15;
     for (const obj of this.partObjs.values()) this.scene.remove(obj);
     this.partObjs.clear();
-    if (state.groundParts.length === 0 && state.day === 1) for (let i = 0; i < 14; i++) state.groundParts.push(this.makePart(true));
+    for (const p of state.groundParts) { p.x = Math.max(-BOUNDS + 1, Math.min(BOUNDS - 1, p.x)); p.z = Math.max(-BOUNDS + 1, Math.min(BOUNDS - 1, p.z)); }
+    // Fresh random pieces surface in the graveyard every dawn.
+    if (state.scatteredDay !== state.day) {
+      state.scatteredDay = state.day;
+      const n = state.day === 1 ? 12 : 8;
+      for (let i = 0; i < n; i++) state.groundParts.push(this.makePart(true));
+    }
     for (const p of state.incomingParts) { this.placeNear(p); state.groundParts.push(p); }
     state.incomingParts = [];
     for (const p of state.groundParts) this.addPartObj(p);
@@ -195,6 +201,7 @@ export class Graveyard {
     // Anything still carried is dropped at the bench so it is not lost.
     for (const p of this.carry) { p.x = rand(-4, 4); p.z = BENCH.z + rand(1.5, 2.5); state.groundParts.push(p); }
     this.carry = [];
+    for (const r of this.rats) if (r.loot) this.claimLoot(r, true);
     for (const r of this.rats) if (r.part) { r.part.x = r.obj.position.x; r.part.z = r.obj.position.z; state.groundParts.push(r.part); r.part = null; }
     if (document.pointerLockElement) document.exitPointerLock();
   }
@@ -226,7 +233,7 @@ export class Graveyard {
 
   addPartObj(p, rise = false) {
     const g = new THREE.Group();
-    const m = partMesh(p.type, { seed: p.seed, element: p.element });
+    const m = partMesh(p.type, { seed: p.seed, element: p.element, size: p.size });
     m.scale.setScalar(sizeScale(p.size));
     if (p.type !== 'head' && p.type !== 'brain' && p.type !== 'eyes' && p.type !== 'ears' && p.type !== 'mouth') m.rotation.z = Math.PI / 2;
     g.add(m);
@@ -307,14 +314,54 @@ export class Graveyard {
       const obj = ratMesh();
       obj.position.set(RAT_DROP.x + 1 + rand(-0.5, 0.5), 0, RAT_DROP.z + rand(-0.5, 0.5));
       this.scene.add(obj);
-      this.rats.push({ obj, state: 'seek', part: null, target: null, wait: 0, happy: 0, hearts: [], wander: null });
+      this.rats.push({ obj, state: 'seek', part: null, target: null, wait: 0, happy: 0, hearts: [], wander: null, loot: null });
     }
+    // Rats that went hunting with the horde come back to proudly show off their loot.
+    const loot = state.ratLoot || [];
+    state.ratLoot = [];
+    loot.forEach((item, i) => {
+      const r = this.rats[i]; if (!r) { this.applyLoot(item); return; }
+      r.obj.position.set((i - (Math.min(loot.length, this.rats.length) - 1) / 2) * 1.1, 0, 1.0);
+      r.loot = item; r.state = 'show';
+      const disp = new THREE.Group();
+      if (item.kind === 'gold') {
+        const coin = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, 0.03, 14), new THREE.MeshStandardMaterial({ color: 0xffd34d, emissive: 0x6a4a00, metalness: 0.8, roughness: 0.3 }));
+        coin.rotation.x = Math.PI / 2; disp.add(coin);
+        const l = labelSprite(`+${item.amount}g`, '#ffd34d', 0.8); l.position.y = 0.3; disp.add(l);
+      } else {
+        const m = partMesh(item.part.type, { seed: item.part.seed, element: item.part.element, size: item.part.size });
+        m.scale.setScalar(sizeScale(item.part.size) * 0.4); disp.add(m);
+      }
+      disp.position.set(0, 0.62, 0.15);
+      r.obj.add(disp); r.disp = disp;
+    });
+  }
+
+  applyLoot(item, r) {
+    if (item.kind === 'gold') { addGold(item.amount); this.hooks.toast(`The rat proudly drops ${item.amount} gold at your feet!`); sfx.coin(); }
+    else {
+      const p = item.part;
+      const pos = r ? r.obj.position : this.camera.position;
+      p.x = pos.x + rand(-0.3, 0.3); p.z = pos.z + rand(0.4, 0.8); p.rot = rand(0, 6.28);
+      state.groundParts.push(p);
+      if (this.running) this.addPartObj(p);
+      this.hooks.toast('The rat proudly presents a body part!');
+    }
+  }
+
+  claimLoot(r, silent) {
+    const item = r.loot; if (!item) return;
+    r.loot = null;
+    if (r.disp) { r.obj.remove(r.disp); r.disp = null; }
+    if (r.state === 'show') r.state = 'seek';
+    if (silent) { if (item.kind === 'gold') addGold(item.amount); else { item.part.x = r.obj.position.x; item.part.z = r.obj.position.z; state.groundParts.push(item.part); } }
+    else this.applyLoot(item, r);
   }
 
   rebuildHand() {
     this.hand.clear();
     this.carry.forEach((p, i) => {
-      const m = partMesh(p.type, { seed: p.seed, element: p.element });
+      const m = partMesh(p.type, { seed: p.seed, element: p.element, size: p.size });
       m.scale.setScalar(sizeScale(p.size) * 0.35);
       m.position.set(-i * 0.12, i * 0.08, 0);
       this.hand.add(m);
@@ -376,7 +423,11 @@ export class Graveyard {
 
   fitReason(p, b) {
     if (p.type === 'brain') return b.parts.brain ? 'This mannequin already has a brain.' : null;
-    if (b.parts[p.type]) return `This mannequin already has ${PART_INFO[p.type].name.toLowerCase()}.`;
+    if (b.parts[p.type]) {
+      const ex = EXTRA_OF[p.type];
+      if (ex && !b.parts[ex]) return null; // a second limb on the same side: clumsy but allowed
+      return `This mannequin already has ${PART_INFO[p.type].name.toLowerCase()}${ex ? ' and an extra one' : ''}.`;
+    }
     return null;
   }
 
@@ -393,7 +444,8 @@ export class Graveyard {
       const r = this.fitReason(p, b);
       if (r) { keep.push(p); reason = r; continue; }
       if (p.type === 'torso' || (!b.size && p.type !== 'brain')) b.size = p.size;
-      b.parts[p.type] = { size: p.size, element: p.element, seed: p.seed };
+      const slot = b.parts[p.type] ? EXTRA_OF[p.type] : p.type;
+      b.parts[slot] = { size: p.size, element: p.element, seed: p.seed };
       placed++;
     }
     this.carry = keep;
@@ -414,7 +466,7 @@ export class Graveyard {
     if (!keys.length) return;
     for (const k of keys) {
       const bp = b.parts[k];
-      const p = { id: state.nextPartId++, type: k, size: bp.size, element: bp.element, seed: bp.seed, x: bp0.x + rand(-1.5, 1.5), z: bp0.z + rand(1.3, 2.6), rot: rand(0, 6.28) };
+      const p = { id: state.nextPartId++, type: baseType(k), size: bp.size, element: bp.element, seed: bp.seed, x: bp0.x + rand(-1.5, 1.5), z: bp0.z + rand(1.3, 2.6), rot: rand(0, 6.28) };
       state.groundParts.push(p); this.addPartObj(p);
     }
     state.benches[i] = { size: 0, parts: {} };
@@ -456,7 +508,8 @@ export class Graveyard {
       r.obj.add(h); r.hearts.push(h);
     }
     if (r.state === 'wait') r.wait = 0;
-    this.hooks.toast('The rat squeaks happily. It runs faster for a while!');
+    if (r.loot) this.claimLoot(r);
+    else this.hooks.toast('The rat squeaks happily. It runs faster for a while!');
   }
 
   // ---------- simulation ----------
@@ -579,6 +632,10 @@ export class Graveyard {
           state.groundParts.push(p); this.addPartObj(p);
           r.state = 'wait'; r.wait = 2.5;
         }
+      } else if (r.state === 'show') {
+        wiggle = 20;
+        const cp = this.camera.position;
+        o.rotation.y = Math.atan2(cp.x - o.position.x, cp.z - o.position.z);
       } else if (r.state === 'wait') {
         wiggle = 20;
         r.wait -= dt;
