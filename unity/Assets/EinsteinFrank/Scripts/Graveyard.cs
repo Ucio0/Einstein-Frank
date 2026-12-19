@@ -187,6 +187,7 @@ namespace EinsteinFrank
             }
             foreach (var p in s.incomingParts) { PlaceNear(p); s.groundParts.Add(p); }
             s.incomingParts.Clear();
+            EnsureFullSet();
             foreach (var p in s.groundParts) AddPartObj(p);
             BuildBenches();
             RebuildLineup();
@@ -229,6 +230,36 @@ namespace EinsteinFrank
             p.rot = R.Range(0, 6.28f);
             if (nearTomb) PlaceNear(p);
             return p;
+        }
+
+        // Makes sure one full zombie can always be built: for the mannequin closest to done, every slot
+        // it still needs has at least one matching part lying around, carried, or being dragged by a rat.
+        // Surfaces the missing ones (sized to fit that mannequin) and returns them.
+        List<Part> EnsureFullSet()
+        {
+            var s = Game.State;
+            var added = new List<Part>();
+            if (tombs.Count == 0) return added;
+            Bench best = null; int bestCount = -1;
+            for (int i = 0; i < Game.BenchCount; i++)
+            {
+                int n = GameData.Slots.Count(sl => s.benches[i].Has(sl));
+                if (n > bestCount) { bestCount = n; best = s.benches[i]; }
+            }
+            if (best == null) return added;
+            var available = new HashSet<Slot>(s.groundParts.Select(p => p.type));
+            foreach (var p in Carry) available.Add(p.type);
+            foreach (var r in rats) { if (r.part != null) available.Add(r.part.type); }
+            foreach (var sl in GameData.Slots)
+            {
+                if (best.Has(sl) || available.Contains(sl)) continue;
+                int size = best.size > 0 ? best.size : UnityEngine.Random.Range(1, 4);
+                var p = Game.NewPart(sl, size);
+                PlaceNear(p);
+                s.groundParts.Add(p);
+                added.Add(p);
+            }
+            return added;
         }
 
         void PlaceNear(Part p)
@@ -483,14 +514,12 @@ namespace EinsteinFrank
         static string FitReason(Part p, Bench b)
         {
             if (p.type == Slot.Brain) return b.Has(Slot.Brain) ? "This mannequin already has a brain." : null;
-            if (b.Has(p.type))
-            {
-                var ex = GameData.ExtraOf(p.type);
-                if (ex.HasValue && !b.Has(ex.Value)) return null; // a second limb on the same side: clumsy but allowed
-                return $"This mannequin already has {GameData.Parts[p.type].Name.ToLower()}{(ex.HasValue ? " and an extra one" : "")}.";
-            }
+            // A zombie gets at most 2 arms, 2 legs and one of every other part.
+            if (b.Has(p.type)) return $"This mannequin already has {Article(p.type)}{GameData.Parts[p.type].Name.ToLower()}.";
             return null;
         }
+
+        static string Article(Slot s) => s == Slot.Ears || s == Slot.Eyes ? "" : "a ";
 
         static bool AnyBenchFits(Part p)
         {
@@ -508,8 +537,7 @@ namespace EinsteinFrank
                 var r = FitReason(p, b);
                 if (r != null) { keep.Add(p); reason = r; continue; }
                 if (p.type == Slot.Torso || (b.size == 0 && p.type != Slot.Brain)) b.size = p.size;
-                var slot = b.Has(p.type) ? GameData.ExtraOf(p.type).Value : p.type;
-                b.parts[(int)slot] = new BenchPart { size = p.size, element = p.element, seed = p.seed };
+                b.parts[(int)p.type] = new BenchPart { size = p.size, element = p.element, seed = p.seed };
                 placed++;
             }
             Carry.Clear(); Carry.AddRange(keep);
@@ -614,6 +642,7 @@ namespace EinsteinFrank
                 {
                     spawnTimer = 0;
                     if (Game.State.groundParts.Count < MaxGround) { var p = MakePart(); Game.State.groundParts.Add(p); AddPartObj(p, true); }
+                    foreach (var p in EnsureFullSet()) AddPartObj(p, true);
                 }
                 UpdateRats(dt, t);
 
