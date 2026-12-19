@@ -11,8 +11,6 @@ namespace EinsteinFrank
     {
         public static float SizeScale(int s) => 0.7f + 0.15f * s;
 
-        static readonly Color[] Flesh = { GameData.Hex("#8fa37a"), GameData.Hex("#9aa886"), GameData.Hex("#7f9a6e"), GameData.Hex("#a3a07f"), GameData.Hex("#889c8a") };
-
         // ---------- shaders and materials ----------
         static bool? urp;
         static bool Urp => urp ??= GraphicsSettings.currentRenderPipeline != null;
@@ -108,78 +106,274 @@ namespace EinsteinFrank
             for (int i = t.childCount - 1; i >= 0; i--) Object.Destroy(t.GetChild(i).gameObject);
         }
 
-        // ---------- body parts ----------
-        // Builds one part centered at the origin in its "worn" orientation (front faces +Z).
+        // ---------- procedural meshes ----------
+        static readonly Dictionary<string, Mesh> meshCache = new Dictionary<string, Mesh>();
+
+        // Turns shared vertices into a flat-shaded mesh. Each shared vertex gets the same random nudge,
+        // so lumpy surfaces stay closed. Double-sided meshes also get every triangle reversed (for rags).
+        static Mesh Finish(string key, List<Vector3> v, List<int> tris, float jitter, int seed, bool doubleSided)
+        {
+            if (jitter > 0)
+            {
+                var rnd = new System.Random(seed);
+                var offs = new Dictionary<Vector3Int, Vector3>();
+                for (int i = 0; i < v.Count; i++)
+                {
+                    var k = new Vector3Int(Mathf.RoundToInt(v[i].x * 10000), Mathf.RoundToInt(v[i].y * 10000), Mathf.RoundToInt(v[i].z * 10000));
+                    if (!offs.TryGetValue(k, out var o))
+                    {
+                        o = new Vector3((float)rnd.NextDouble() - 0.5f, (float)rnd.NextDouble() - 0.5f, (float)rnd.NextDouble() - 0.5f) * jitter;
+                        offs[k] = o;
+                    }
+                    v[i] += o;
+                }
+            }
+            int n = tris.Count * (doubleSided ? 2 : 1);
+            var fv = new Vector3[n];
+            var ft = new int[n];
+            for (int i = 0; i < tris.Count; i++) { fv[i] = v[tris[i]]; ft[i] = i; }
+            if (doubleSided)
+                for (int i = 0; i < tris.Count; i += 3)
+                {
+                    int b = tris.Count + i;
+                    fv[b] = v[tris[i]]; fv[b + 1] = v[tris[i + 2]]; fv[b + 2] = v[tris[i + 1]];
+                    ft[b] = b; ft[b + 1] = b + 1; ft[b + 2] = b + 2;
+                }
+            var m = new Mesh { name = key, vertices = fv, triangles = ft };
+            m.RecalculateNormals();
+            m.RecalculateBounds();
+            meshCache[key] = m;
+            return m;
+        }
+
+        // A surface of revolution around Y: one ring per (radius, height) pair, n sides. Covers cylinders, cones and spheres.
+        static Mesh Lathe(string key, float[] radii, float[] ys, int n, bool caps, float jitter = 0, int seed = 1, bool doubleSided = false)
+        {
+            if (meshCache.TryGetValue(key, out var cachedMesh)) return cachedMesh;
+            var v = new List<Vector3>(); var t = new List<int>();
+            for (int i = 0; i < radii.Length; i++)
+                for (int j = 0; j < n; j++)
+                {
+                    float a = j * Mathf.PI * 2 / n;
+                    v.Add(new Vector3(Mathf.Cos(a) * radii[i], ys[i], Mathf.Sin(a) * radii[i]));
+                }
+            for (int i = 0; i < radii.Length - 1; i++)
+                for (int j = 0; j < n; j++)
+                {
+                    int a = i * n + j, b = (i + 1) * n + j, c = (i + 1) * n + (j + 1) % n, d = i * n + (j + 1) % n;
+                    t.AddRange(new[] { a, b, c, a, c, d });
+                }
+            if (caps)
+            {
+                int bot = v.Count; v.Add(new Vector3(0, ys[0], 0));
+                int top = v.Count; v.Add(new Vector3(0, ys[ys.Length - 1], 0));
+                int last = (radii.Length - 1) * n;
+                for (int j = 0; j < n; j++)
+                {
+                    t.AddRange(new[] { bot, j, (j + 1) % n });
+                    t.AddRange(new[] { top, last + (j + 1) % n, last + j });
+                }
+            }
+            return Finish(key, v, t, jitter, seed, doubleSided);
+        }
+
+        // Cylinder like three.js: bottom radius rBot, top radius rTop, height h, centered on the origin.
+        static Mesh CylMesh(float rTop, float rBot, float h, int n, int hSeg = 1, bool open = false, float jitter = 0, int seed = 1)
+        {
+            string key = $"cyl{rTop}-{rBot}-{h:F3}-{n}-{hSeg}-{open}-{jitter}-{seed}";
+            if (meshCache.TryGetValue(key, out var cachedMesh)) return cachedMesh;
+            var r = new float[hSeg + 1]; var y = new float[hSeg + 1];
+            for (int i = 0; i <= hSeg; i++) { float f = (float)i / hSeg; r[i] = Mathf.Lerp(rBot, rTop, f); y[i] = -h / 2 + h * f; }
+            return Lathe(key, r, y, n, !open, jitter, seed, open);
+        }
+
+        static Mesh SphereMesh(float rad, int w, int h, float jitter = 0, int seed = 1)
+        {
+            string key = $"sph{rad}-{w}-{h}-{jitter}-{seed}";
+            if (meshCache.TryGetValue(key, out var cachedMesh)) return cachedMesh;
+            var r = new float[h + 1]; var y = new float[h + 1];
+            for (int i = 0; i <= h; i++) { float th = Mathf.PI * i / h; r[i] = rad * Mathf.Sin(th); y[i] = -rad * Mathf.Cos(th); }
+            return Lathe(key, r, y, w, false, jitter, seed);
+        }
+
+        // Partial torus in the XY plane (like three.js TorusGeometry), used for ribs.
+        static Mesh ArcMesh(float radius, float tube, float arc, int seg = 14, int sides = 5)
+        {
+            string key = $"arc{radius}-{tube}-{arc}";
+            if (meshCache.TryGetValue(key, out var cachedMesh)) return cachedMesh;
+            var v = new List<Vector3>(); var t = new List<int>();
+            for (int i = 0; i <= seg; i++)
+            {
+                float u = arc * i / seg;
+                var c = new Vector3(Mathf.Cos(u), Mathf.Sin(u), 0);
+                for (int j = 0; j < sides; j++)
+                {
+                    float a = j * Mathf.PI * 2 / sides;
+                    v.Add(c * (radius + tube * Mathf.Cos(a)) + Vector3.forward * tube * Mathf.Sin(a));
+                }
+            }
+            for (int i = 0; i < seg; i++)
+                for (int j = 0; j < sides; j++)
+                {
+                    int a = i * sides + j, b = (i + 1) * sides + j, c = (i + 1) * sides + (j + 1) % sides, d = i * sides + (j + 1) % sides;
+                    t.AddRange(new[] { a, b, c, a, c, d });
+                }
+            return Finish(key, v, t, 0, 1, true);
+        }
+
+        static Transform MeshObj(Mesh mesh, Material mat, Transform parent, Vector3 pos, Vector3? scale = null, Quaternion? rot = null, string name = "mesh")
+        {
+            var go = new GameObject(name);
+            go.AddComponent<MeshFilter>().sharedMesh = mesh;
+            var r = go.AddComponent<MeshRenderer>();
+            r.sharedMaterial = mat;
+            r.shadowCastingMode = ShadowCastingMode.Off;
+            go.transform.SetParent(parent, false);
+            go.transform.localPosition = pos;
+            go.transform.localScale = scale ?? Vector3.one;
+            go.transform.localRotation = rot ?? Quaternion.identity;
+            return go.transform;
+        }
+
+        static Transform Ball(float r, Material m, Transform parent, Vector3 p, Vector3? scale = null, int ws = 10)
+            => MeshObj(SphereMesh(r, ws, Mathf.RoundToInt(ws * 0.75f)), m, parent, p, scale, null, "ball");
+
+        // A tapered limb segment from a (radius r1) to b (radius r2).
+        static Transform Seg(Vector3 a, Vector3 b, float r1, float r2, Material m, Transform parent, int radial = 7)
+            => MeshObj(CylMesh(r2, r1, Vector3.Distance(a, b), radial), m, parent, (a + b) / 2, null, Quaternion.FromToRotation(Vector3.up, (b - a).normalized), "seg");
+
+        static Transform Rag(float rTop, float rBot, float h, Material m, Transform parent, Vector3 pos, int seed)
+            => MeshObj(CylMesh(rTop, rBot, h, 7, 2, true, 0.06f, seed), m, parent, pos, null, null, "rag");
+
+        static Quaternion Rad(float x, float y, float z) => Quaternion.Euler(x * Mathf.Rad2Deg, y * Mathf.Rad2Deg, z * Mathf.Rad2Deg);
+
+        // ---------- body parts (Ghoul style) ----------
+        // Gaunt, hunched, rotten flesh with ribs, claws and glowing red eyes. Skin is tinted toward the part's
+        // size color and rags are dyed in it, so size sets stay easy to spot.
+        static readonly Color GhoulSkin = GameData.Hex("#6f7d66");
+        static Material SkinMat(int size, float k = 0.2f) => Lit(Color.Lerp(GhoulSkin, GameData.SizeMeshColors[size], k));
+        static Material RagMat(int size) { var c = GameData.SizeMeshColors[size] * 0.75f; c.a = 1; return Lit(c, null, 0); }
+
+        // Builds one part at unit scale, centered at the origin in its "worn" orientation (front faces +Z).
         public static Transform PartMesh(Slot slot, int seed = 0, Element element = Element.None, bool ghost = false, int size = 0)
         {
             var type = GameData.BaseType(slot);
-            Material M(Color c, Color? em = null) => ghost ? GhostMat : Lit(c, em);
-            var flesh = M(size > 0 ? GameData.SizeMeshColors[size] : Flesh[Mathf.Abs(seed) % Flesh.Length]);
+            int sz = size > 0 ? size : 3;
+            Material G(Material m) => ghost ? GhostMat : m;
+            var skin = G(SkinMat(sz)); var headSkin = G(SkinMat(sz, 0.35f)); var cloth = RagMat(sz);
+            var bone = G(Lit(GameData.Hex("#d8d0b0"), null, 0.4f));
+            var wound = G(Lit(GameData.Hex("#5a1414"), GameData.Hex("#200000"), 0.6f));
+            var dark = G(Lit(GameData.Hex("#0a0806")));
             var g = Group(type.ToString());
             switch (type)
             {
                 case Slot.Torso:
-                    Prim(PrimitiveType.Cube, flesh, g, Vector3.zero, new Vector3(0.6f, 0.8f, 0.35f));
-                    if (!ghost) Prim(PrimitiveType.Cube, Lit(GameData.Hex("#222222")), g, new Vector3(0, 0.1f, 0.18f), new Vector3(0.62f, 0.02f, 0.02f), "stitch");
+                    MeshObj(CylMesh(0.24f, 0.17f, 0.75f, 10, 4, false, 0.03f, 21), skin, g, Vector3.zero, new Vector3(1.05f, 1, 0.7f));
+                    if (!ghost)
+                    {
+                        for (int i = 0; i < 4; i++)
+                            MeshObj(ArcMesh(0.2f, 0.014f, Mathf.PI * 0.9f), bone, g, new Vector3(0.02f, 0.17f - i * 0.09f, 0.06f), new Vector3(1.1f, 0.72f, 1), Rad(Mathf.PI / 2, 0, Mathf.PI * 0.55f), "rib");
+                        for (int i = 0; i < 5; i++) Ball(0.035f, bone, g, new Vector3(0, 0.3f - i * 0.13f, -0.14f), new Vector3(1, 0.7f, 1), 6);
+                        Ball(0.09f, wound, g, new Vector3(0.07f, 0, 0.12f), new Vector3(1.1f, 1.6f, 0.5f), 8);
+                        Rag(0.22f, 0.3f, 0.4f, cloth, g, new Vector3(0, -0.35f, 0), 9);
+                    }
                     break;
                 case Slot.Head:
-                    Prim(PrimitiveType.Sphere, flesh, g, Vector3.zero, Vector3.one * 0.5f);
+                    MeshObj(SphereMesh(0.22f, 10, 8, 0.035f, 31), headSkin, g, Vector3.zero, new Vector3(0.95f, 1.15f, 1));
+                    if (!ghost)
+                    {
+                        Ball(0.05f, headSkin, g, new Vector3(0, 0.09f, 0.15f), new Vector3(2.4f, 0.5f, 0.6f), 8);
+                        for (int i = 0; i < 5; i++)
+                            Prim(PrimitiveType.Cube, Lit(GameData.Hex("#202018")), g, new Vector3(-0.1f + i * 0.05f, 0.17f, -0.08f), new Vector3(0.012f, 0.22f, 0.012f), "hair")
+                                .transform.localRotation = Rad(-0.6f, 0, (i - 2) * 0.25f);
+                        MeshObj(CylMesh(0.215f, 0.215f, 0.06f, 10, 1, true, 0.02f, 33), cloth, g, new Vector3(0, 0.1f, -0.01f), new Vector3(1, 1, 1.05f), Rad(-0.35f, 0, 0), "band");
+                    }
                     break;
                 case Slot.Ears:
-                    Prim(PrimitiveType.Sphere, flesh, g, new Vector3(-0.26f, 0, 0), new Vector3(0.096f, 0.192f, 0.16f));
-                    Prim(PrimitiveType.Sphere, flesh, g, new Vector3(0.26f, 0, 0), new Vector3(0.096f, 0.192f, 0.16f));
+                    Ball(0.06f, headSkin, g, new Vector3(-0.22f, 0, 0), new Vector3(0.4f, 1.4f, 0.9f), 8);
+                    Ball(0.055f, G(SkinMat(sz, 0.5f)), g, new Vector3(0.21f, 0, 0), new Vector3(0.4f, 1, 0.8f), 6);
+                    if (!ghost) Ball(0.03f, wound, g, new Vector3(0.225f, 0.02f, 0), new Vector3(0.5f, 1, 1), 6);
                     break;
                 case Slot.Eyes:
+                    foreach (int sx in new[] { -1, 1 })
+                    {
+                        Ball(0.055f, dark, g, new Vector3(sx * 0.08f, 0, 0), new Vector3(1.1f, 0.9f, 0.6f));
+                        Ball(0.022f, ghost ? GhostMat : Unlit(GameData.Hex("#ff3a1a")), g, new Vector3(sx * 0.08f, 0, 0.03f));
+                        // A ring of skin in the size color around the sockets, so loose eyes show their size.
+                        if (!ghost) Ball(0.07f, headSkin, g, new Vector3(sx * 0.08f, 0, -0.025f), new Vector3(1.1f, 0.95f, 0.4f));
+                    }
+                    break;
+                case Slot.Mouth:
                 {
-                    var white = M(GameData.Hex("#f2f0e0")); var black = M(GameData.Hex("#111111"));
-                    Prim(PrimitiveType.Sphere, white, g, new Vector3(-0.09f, 0, 0), Vector3.one * 0.12f);
-                    Prim(PrimitiveType.Sphere, white, g, new Vector3(0.09f, 0, 0), Vector3.one * 0.12f);
-                    Prim(PrimitiveType.Sphere, black, g, new Vector3(-0.09f, 0, 0.05f), Vector3.one * 0.06f);
-                    Prim(PrimitiveType.Sphere, black, g, new Vector3(0.1f, 0.01f, 0.05f), Vector3.one * 0.06f);
+                    Prim(PrimitiveType.Cube, dark, g, Vector3.zero, new Vector3(0.15f, 0.06f, 0.05f), "gap");
+                    var jaw = Group("jaw", g); jaw.localPosition = new Vector3(0, -0.03f, -0.1f); jaw.localRotation = Rad(0.35f, 0, 0);
+                    Prim(PrimitiveType.Cube, headSkin, jaw, new Vector3(0, -0.03f, 0.06f), new Vector3(0.17f, 0.05f, 0.17f), "jaw");
+                    if (!ghost)
+                        for (int i = -3; i <= 3; i++)
+                        {
+                            MeshObj(Lathe("toothUp", new[] { 0f, 0.012f }, new[] { -0.025f, 0.025f }, 4, true), bone, g, new Vector3(i * 0.02f, 0.025f, 0.012f), null, null, "tooth");
+                            MeshObj(Lathe("toothLow", new[] { 0.01f, 0f }, new[] { -0.02f, 0.02f }, 4, true), bone, jaw, new Vector3(i * 0.021f, 0, 0.135f), null, null, "tooth");
+                        }
                     break;
                 }
-                case Slot.Mouth:
-                    Prim(PrimitiveType.Cube, M(GameData.Hex("#6b1f1f")), g, Vector3.zero, new Vector3(0.2f, 0.06f, 0.06f));
-                    if (!ghost) for (int i = -2; i <= 2; i++) Prim(PrimitiveType.Cube, Lit(GameData.Hex("#e8e0b0")), g, new Vector3(i * 0.04f, 0.03f, 0.03f), new Vector3(0.03f, 0.04f, 0.02f), "tooth");
-                    break;
                 case Slot.ArmL:
                 case Slot.ArmR:
                 {
-                    var hand = element != Element.None ? M(GameData.Elements[element].Color, GameData.Elements[element].Color) : flesh;
-                    Prim(PrimitiveType.Cylinder, flesh, g, Vector3.zero, Cyl(0.08f, 0.75f));
-                    Prim(PrimitiveType.Sphere, hand, g, new Vector3(0, -0.42f, 0), Vector3.one * 0.18f);
+                    // Long arm hanging from the shoulder (y = +0.45) down to clawed fingers.
+                    int sx = type == Slot.ArmL ? -1 : 1;
+                    Vector3 sh = new Vector3(0, 0.45f, 0), el = new Vector3(sx * 0.1f, 0.02f, 0.05f), wr = new Vector3(sx * 0.08f, -0.4f, 0.2f + sx * 0.08f);
+                    Seg(sh, el, 0.06f, 0.045f, skin, g); Ball(0.055f, bone, g, el, null, 8); Seg(el, wr, 0.045f, 0.035f, skin, g);
+                    if (!ghost) Rag(0.075f, 0.09f, 0.2f, cloth, g, new Vector3(0, 0.37f, 0), sx + 50);
+                    bool hasEl = element != Element.None;
+                    var nail = hasEl ? G(Lit(GameData.Elements[element].Color, GameData.Elements[element].Color)) : G(Lit(GameData.Hex("#1e1a14")));
+                    for (float f = -1.5f; f <= 1.5f; f++)
+                    {
+                        var tip = wr + new Vector3(f * 0.03f, -0.16f, 0.04f);
+                        Seg(wr, tip, 0.014f, 0.012f, skin, g, 5);
+                        MeshObj(Lathe("claw", new[] { 0f, 0.012f }, new[] { -0.03f, 0.03f }, 4, true), nail, g, tip + new Vector3(0, -0.025f, 0), null, null, "claw");
+                    }
+                    if (hasEl) Ball(0.05f, nail, g, wr, new Vector3(1, 0.8f, 1), 8);
                     break;
                 }
                 case Slot.LegL:
                 case Slot.LegR:
-                    Prim(PrimitiveType.Cylinder, flesh, g, Vector3.zero, Cyl(0.11f, 0.85f));
-                    Prim(PrimitiveType.Cube, M(GameData.Hex("#2a2420")), g, new Vector3(0, -0.44f, 0.05f), new Vector3(0.16f, 0.08f, 0.26f));
+                {
+                    int sx = type == Slot.LegL ? -1 : 1;
+                    Vector3 hip = new Vector3(0, 0.45f, 0), kn = new Vector3(sx * 0.05f, -0.02f, 0.12f), an = new Vector3(sx * 0.02f, -0.42f, sx < 0 ? -0.06f : 0.04f);
+                    Seg(hip, kn, 0.08f, 0.06f, skin, g); Ball(0.06f, bone, g, kn, null, 8); Seg(kn, an, 0.06f, 0.04f, skin, g);
+                    if (!ghost) Rag(0.1f, 0.13f, 0.32f, cloth, g, new Vector3(0, 0.3f, 0), sx * 3 + 70);
+                    Prim(PrimitiveType.Cube, skin, g, an + new Vector3(0, -0.04f, 0.06f), new Vector3(0.1f, 0.05f, 0.22f), "foot");
                     break;
+                }
                 case Slot.Brain:
-                    Prim(PrimitiveType.Sphere, M(GameData.Hex("#f2a0b8"), GameData.Hex("#401020")), g, Vector3.zero, new Vector3(0.4f, 0.34f, 0.44f));
+                    MeshObj(SphereMesh(0.15f, 9, 7, 0.035f, 41), G(Lit(GameData.Hex("#c7748c"), GameData.Hex("#401020"), 0.65f)), g, Vector3.zero, new Vector3(1, 0.65f, 1.2f), null, "brain");
                     break;
             }
             return g;
         }
 
         // Where each part sits on a body (unit scale), indexed by Slot. Front faces +Z.
-        static readonly Vector3[] Layout =
+        // Legs hang off the hips, the torso and arms off a hunched spine (relative to the hips at y = 0.95),
+        // and head bits off a neck that tilts the face back up (relative to the neck on the spine).
+        enum Anchor { Hips, Spine, Neck }
+        static readonly (Anchor at, Vector3 pos)[] Layout =
         {
-            new Vector3(0, 1.95f, 0),        // head
-            new Vector3(0, 1.97f, 0),        // ears
-            new Vector3(0, 2.0f, 0.22f),     // eyes
-            new Vector3(0, 1.86f, 0.22f),    // mouth
-            new Vector3(0, 1.3f, 0),         // torso
-            new Vector3(-0.42f, 1.32f, 0),   // armL
-            new Vector3(0.42f, 1.32f, 0),    // armR
-            new Vector3(-0.17f, 0.45f, 0),   // legL
-            new Vector3(0.17f, 0.45f, 0),    // legR
-            new Vector3(0, 2.22f, 0),        // brain
-            new Vector3(-0.62f, 1.25f, 0.12f), // armL2
-            new Vector3(0.62f, 1.25f, 0.12f),  // armR2
-            new Vector3(-0.32f, 0.45f, 0.14f), // legL2
-            new Vector3(0.32f, 0.45f, 0.14f),  // legR2
+            (Anchor.Neck, new Vector3(0, 0.22f, 0.04f)),     // head
+            (Anchor.Neck, new Vector3(0, 0.24f, 0.02f)),     // ears
+            (Anchor.Neck, new Vector3(0, 0.25f, 0.22f)),     // eyes
+            (Anchor.Neck, new Vector3(0, 0.11f, 0.2f)),      // mouth
+            (Anchor.Spine, new Vector3(0, 0.38f, 0)),        // torso
+            (Anchor.Spine, new Vector3(-0.33f, 0.25f, 0.02f)), // armL
+            (Anchor.Spine, new Vector3(0.33f, 0.25f, 0.02f)),  // armR
+            (Anchor.Hips, new Vector3(-0.15f, 0.5f, 0)),     // legL
+            (Anchor.Hips, new Vector3(0.15f, 0.5f, 0)),      // legR
+            (Anchor.Neck, new Vector3(0.03f, 0.45f, 0)),     // brain
+            (Anchor.Spine, new Vector3(-0.45f, 0.15f, 0.12f)), // armL2
+            (Anchor.Spine, new Vector3(0.45f, 0.15f, 0.12f)),  // armR2
+            (Anchor.Hips, new Vector3(-0.3f, 0.5f, 0.12f)),  // legL2
+            (Anchor.Hips, new Vector3(0.3f, 0.5f, 0.12f)),   // legR2
         };
+        const float Hunch = 0.3f, NeckTilt = -0.35f;
 
         public struct BodyPart { public int size; public Element element; }
 
@@ -187,6 +381,10 @@ namespace EinsteinFrank
         public static Transform BodyMesh(BodyPart[] parts, int ghostSize = 0, int seed = 0, float wide = 1)
         {
             var g = Group("Body");
+            var spine = Group("spine", g); spine.localPosition = new Vector3(0, 0.95f, 0); spine.localRotation = Rad(Hunch, 0, 0);
+            var neck = Group("neck", spine); neck.localPosition = new Vector3(0, 0.78f, 0.02f); neck.localRotation = Rad(NeckTilt, 0, 0);
+            int headSize = parts[(int)Slot.Head].size > 0 ? parts[(int)Slot.Head].size : ghostSize > 0 ? ghostSize : 3;
+            float headK = SizeScale(headSize) / SizeScale(3);
             for (int i = 0; i < GameData.SlotCount; i++)
             {
                 var slot = (Slot)i;
@@ -194,11 +392,12 @@ namespace EinsteinFrank
                 bool has = p.size > 0;
                 if (!has && (ghostSize == 0 || slot == Slot.Brain || GameData.IsExtra(slot))) continue;
                 int size = has ? p.size : ghostSize;
-                var m = PartMesh(slot, seed + slot.ToString().Length, has ? p.element : Element.None, !has, has ? p.size : 0);
-                m.SetParent(g, false);
-                float s = SizeScale(size);
-                var sc = Vector3.one * s;
-                var pos = Layout[i];
+                var m = PartMesh(slot, seed + slot.ToString().Length, has ? p.element : Element.None, !has, size);
+                var (at, pos) = Layout[i];
+                // Face bits follow the head's size so they stay on its surface.
+                if (at == Anchor.Neck && slot != Slot.Head) pos = new Vector3(pos.x * headK, 0.22f + (pos.y - 0.22f) * headK, pos.z * headK);
+                m.SetParent(at == Anchor.Hips ? g : at == Anchor.Spine ? spine : neck, false);
+                var sc = Vector3.one * SizeScale(size);
                 m.localPosition = new Vector3(pos.x * wide, pos.y, pos.z);
                 if (slot == Slot.Torso) sc.x *= wide;
                 if (GameData.IsExtra(slot)) sc *= 0.9f;
