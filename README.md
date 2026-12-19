@@ -14,7 +14,7 @@ Then open `index.html` through any static server (the dev script serves it on ht
 
 ## The loop
 
-1. **Day (60s, first person).** Walk the graveyard, pick up body parts (E), carry them to the mannequin and place them. Every part must match the mannequin's size. Hold E at a full mannequin to stitch it to life, then name it (or not) and pick a class.
+1. **Day (60s, first person).** Walk the graveyard, pick up body parts (E), carry them to the mannequin and place them. Any part fits any mannequin, but mismatched sizes make a weaker zombie. You can build on several mannequins at once. Hold E at a full mannequin to stitch it to life, then name it (or not) and pick a class.
 2. **Night (60s).** Choose a hunting ground and release the horde. Use abilities (keys 1-4) to help. Humans pay gold and sometimes drop body parts. Fallen zombies leave one or two parts behind.
 3. **The lab.** Spend gold on upgrades, improve individual body parts, and scout new areas.
 4. **Rebirth.** Prestige for sparks that buy permanent upgrades.
