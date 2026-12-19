@@ -1,0 +1,118 @@
+// Zombie creation and stat calculation.
+import { SLOTS, PASSIVES, CLASSES, MUTATIONS, NAMES } from './data.js';
+import { state, lvl, statMult } from './state.js';
+
+const pick = arr => arr[Math.floor(Math.random() * arr.length)];
+
+export function detectMutations(parts) {
+  const sz = k => parts[k].size;
+  const T = sz('torso');
+  const legs = (sz('legL') + sz('legR')) / 2;
+  const arms = (sz('armL') + sz('armR')) / 2;
+  const out = [];
+  if (legs >= T + 1) out.push('tall');
+  if (legs <= T - 1) out.push('stubby');
+  if (T >= Math.max(arms, legs) + 1) out.push('fat');
+  if (arms >= T + 1) out.push('brute');
+  if (sz('head') >= T + 1) out.push('bobble');
+  if (Math.abs(sz('legL') - sz('legR')) >= 1 || Math.abs(sz('armL') - sz('armR')) >= 1) out.push('lopsided');
+  return out;
+}
+
+export function createZombie(bench, name, cls) {
+  const parts = {};
+  for (const k of SLOTS) {
+    const p = bench.parts[k];
+    parts[k] = { size: p.size, element: p.element || null, level: 0 };
+  }
+  const brain = bench.parts.brain ? { size: bench.parts.brain.size, level: 0 } : null;
+  const z = {
+    id: state.nextZombieId++,
+    name: (name || '').trim().slice(0, 20),
+    cls: cls || 'brawler',
+    parts,
+    brain,
+    mutations: detectMutations(parts),
+    passives: [pick(Object.keys(PASSIVES))],
+    level: 1,
+    xp: 0,
+    hunts: 0,
+    kills: 0,
+    born: state.day,
+  };
+  return z;
+}
+
+export function randomName() { return pick(NAMES); }
+
+export function intelligence(z) {
+  if (!z.brain) return 0;
+  return 8 * z.brain.size + 12 * z.brain.level;
+}
+
+export function refuseChance(z) {
+  return Math.max(0, Math.min(0.5, (intelligence(z) - 25) / 150));
+}
+export function desertChance(z) {
+  const i = intelligence(z);
+  return i >= 90 ? Math.min(0.4, (i - 80) / 300) : 0;
+}
+
+export function xpToLevel(z) { return 2 + z.level * 2; }
+
+export function isMatching(z) {
+  const s = z.parts.torso.size;
+  return SLOTS.every(k => z.parts[k].size === s);
+}
+
+export function zombieStats(z) {
+  const p = k => z.parts[k].size * (1 + 0.25 * z.parts[k].level);
+  let hp = 4 * p('legL') + 4 * p('legR') + 14 * p('torso') + 5 * p('head');
+  let atk = 2.5 * p('armL') + 2.5 * p('armR') + 1.5 * p('mouth');
+  let speed = 30 + 5 * (p('legL') + p('legR')) / 2;
+  let crit = 0.03 * p('eyes');
+  let dodge = 0.015 * p('ears');
+  let defense = 0;
+  const int = intelligence(z);
+  const brainMult = 1 + int / 100;
+  hp *= brainMult; atk *= brainMult;
+
+  const c = CLASSES[z.cls] || CLASSES.brawler;
+  hp *= c.hp; atk *= c.atk;
+  const muts = z.mutations;
+  if (muts.includes('tall')) speed *= 1.5;
+  if (muts.includes('fat')) hp *= 2;
+  if (muts.includes('brute')) atk *= 1.5;
+  if (muts.includes('bobble')) crit += 0.15;
+  if (muts.includes('lopsided')) { speed *= 0.85; atk *= 1.25; }
+  if (muts.includes('stubby')) { speed *= 0.75; defense += 0.2; }
+
+  const pas = z.passives;
+  if (pas.includes('ferocious')) atk *= 1.1;
+  if (pas.includes('thickhide')) defense += 0.1;
+  if (pas.includes('stride')) speed *= 1.15;
+  if (pas.includes('matching') && isMatching(z)) { hp *= 1.15; atk *= 1.15; speed *= 1.15; }
+
+  const levelMult = 1 + 0.1 * (z.level - 1);
+  hp *= levelMult * (1 + 0.1 * lvl('hp')) * statMult();
+  atk *= levelMult * (1 + 0.1 * lvl('atk')) * statMult();
+
+  const elements = [];
+  for (const k of ['armL', 'armR']) if (z.parts[k].element) elements.push({ type: z.parts[k].element, power: p(k) });
+
+  return {
+    hp: Math.round(hp), atk: Math.round(atk * 10) / 10, speed: Math.round(speed),
+    crit: Math.min(0.75, crit), dodge: Math.min(0.5, dodge), defense: Math.min(0.6, defense),
+    range: c.range, taunt: !!c.taunt || muts.includes('fat'), heals: !!c.heals,
+    int, elements,
+  };
+}
+
+export function partUpgradeCost(z, slot) {
+  const part = slot === 'brain' ? z.brain : z.parts[slot];
+  return Math.ceil(25 * part.size * Math.pow(part.level + 1, 2.2));
+}
+
+export function displayName(z) { return z.name || `Nameless #${z.id}`; }
+
+export function mutationNames(z) { return z.mutations.map(m => MUTATIONS[m].name); }

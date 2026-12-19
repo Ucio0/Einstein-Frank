@@ -1,0 +1,26 @@
+{
+  "name": "einstein-frank",
+  "version": "1.0.0",
+  "description": "Einstein Frank incremental game",
+  "main": "index.js",
+  "scripts": {
+    "build": "esbuild src/main.js --bundle --minify --outfile=dist/game.js",
+    "dev": "esbuild src/main.js --bundle --sourcemap --outfile=dist/game.js --servedir=. --serve=8080",
+    "test": "echo \"Error: no test specified\" && exit 1"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Ucio0/Einstein-Frank.git"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "bugs": {
+    "url": "https://github.com/Ucio0/Einstein-Frank/issues"
+  },
+  "homepage": "https://github.com/Ucio0/Einstein-Frank#readme",
+  "devDependencies": {
+    "esbuild": "^0.28.2",
+    "three": "^0.187.0"
+  }
+}
