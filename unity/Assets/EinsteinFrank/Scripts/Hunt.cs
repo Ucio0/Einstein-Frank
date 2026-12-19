@@ -616,7 +616,7 @@ namespace EinsteinFrank
                     // the fallen leave one or two body parts behind for you
                     int n = 1 + (R.Chance(0.5f) ? 1 : 0) + (zr.passives.Contains("scavenger") ? 1 : 0);
                     var slots = zr.BodySlots().OrderBy(_ => Random.value).Take(n).ToList();
-                    foreach (var sl in slots) s.incomingParts.Add(Game.NewPart(GameData.BaseType(sl), zr.P(sl).size, zr.P(sl).element));
+                    foreach (var sl in slots) s.incomingParts.Add(Game.NewPart(ZombieLogic.LooseType(zr, sl), zr.P(sl).size, zr.P(sl).element));
                     r.parts += slots.Count;
                     s.stats.zombiesLost++;
                 }
