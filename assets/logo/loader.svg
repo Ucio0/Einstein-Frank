@@ -1,0 +1,265 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" role="img" aria-label="Einstein Frank loading: a tiny gravekeeper stitching together a big zombie">
+  <title>Einstein Frank</title>
+  <defs>
+    <radialGradient id="sky" cx="50%" cy="35%" r="75%">
+      <stop offset="0" stop-color="#3b2a63"/>
+      <stop offset="1" stop-color="#140e26"/>
+    </radialGradient>
+    <radialGradient id="glow" cx="50%" cy="50%" r="50%">
+      <stop offset="0" stop-color="#ffd76a" stop-opacity=".75"/>
+      <stop offset="1" stop-color="#ffd76a" stop-opacity="0"/>
+    </radialGradient>
+    <clipPath id="frame"><rect width="512" height="512" rx="96"/></clipPath>
+    <style>
+      .part, .squash, .alive, .eye, .arm, .keeper, .bar, .flash, .zap, .star, .flame, .spark {
+        transform-box: fill-box;
+      }
+      .part { animation: 6s ease-in infinite both; }
+      .legs  { animation-name: dropLegs; }
+      .torso { animation-name: dropTorso; }
+      .arms  { animation-name: dropArms; }
+      .head  { animation-name: dropHead; }
+      .squash { transform-origin: 50% 100%; animation: squash 6s ease-out infinite; }
+      .alive { transform-origin: 50% 100%; animation: alive 6s ease-in-out infinite; }
+      .eye   { transform-origin: 50% 50%; animation: blink 6s infinite; }
+      .arm   { transform-origin: 0% 50%; animation: stitch .45s ease-in-out infinite alternate; }
+      .keeper { transform-origin: 50% 100%; animation: bob .9s ease-in-out infinite alternate; }
+      .bar   { transform-origin: 0% 50%; animation: load 6s linear infinite; }
+      .flash { animation: flash 6s infinite; }
+      .zap   { animation: zap 6s infinite; }
+      .star  { transform-origin: 50% 50%; animation: twinkle 2.4s ease-in-out infinite alternate; }
+      .star:nth-of-type(2n) { animation-delay: -1.2s; }
+      .star:nth-of-type(3n) { animation-delay: -.6s; }
+      .flame { transform-origin: 50% 100%; animation: flicker .3s ease-in-out infinite alternate; }
+      .spark { transform-origin: 50% 50%; animation: spark .45s ease-in-out infinite alternate; }
+
+      @keyframes dropLegs {
+        0%  { transform: translateY(-460px); opacity: 0; }
+        1%  { opacity: 1; }
+        8%  { transform: translateY(0); }
+        10% { transform: translateY(-14px); }
+        12%, 92% { transform: translateY(0); opacity: 1; }
+        98%, 100% { transform: translateY(0); opacity: 0; }
+      }
+      @keyframes dropTorso {
+        0%, 11% { transform: translateY(-460px); opacity: 0; }
+        12% { opacity: 1; }
+        19% { transform: translateY(0); }
+        21% { transform: translateY(-12px); }
+        23%, 92% { transform: translateY(0); opacity: 1; }
+        98%, 100% { transform: translateY(0); opacity: 0; }
+      }
+      @keyframes dropArms {
+        0%, 22% { transform: translateY(-460px); opacity: 0; }
+        23% { opacity: 1; }
+        30% { transform: translateY(0); }
+        32% { transform: translateY(-10px); }
+        34%, 92% { transform: translateY(0); opacity: 1; }
+        98%, 100% { transform: translateY(0); opacity: 0; }
+      }
+      @keyframes dropHead {
+        0%, 33% { transform: translateY(-460px); opacity: 0; }
+        34% { opacity: 1; }
+        42%, 92% { transform: translateY(0); opacity: 1; }
+        98%, 100% { transform: translateY(0); opacity: 0; }
+      }
+      @keyframes squash {
+        0%, 42% { transform: scale(1, 1); }
+        44% { transform: scale(1.12, .84); }
+        47% { transform: scale(.94, 1.08); }
+        50%, 100% { transform: scale(1, 1); }
+      }
+      @keyframes alive {
+        0%, 54% { transform: rotate(0) translateY(0); }
+        56% { transform: rotate(-3deg) translateY(-6px); }
+        58% { transform: rotate(3deg) translateY(0); }
+        60% { transform: rotate(-3deg) translateY(-6px); }
+        62% { transform: rotate(2deg) translateY(0); }
+        64%, 100% { transform: rotate(0) translateY(0); }
+      }
+      @keyframes blink {
+        0%, 52% { transform: scaleY(.12); }
+        55%, 74% { transform: scaleY(1); }
+        75.5% { transform: scaleY(.1); }
+        77%, 100% { transform: scaleY(1); }
+      }
+      @keyframes stitch { from { transform: rotate(-16deg); } to { transform: rotate(14deg); } }
+      @keyframes bob { from { transform: translateY(0); } to { transform: translateY(-3px); } }
+      @keyframes load {
+        0% { transform: scaleX(0); }
+        52%, 100% { transform: scaleX(1); }
+      }
+      @keyframes flash {
+        0%, 50% { opacity: 0; }
+        51% { opacity: .55; }
+        52.5% { opacity: 0; }
+        53.5% { opacity: .35; }
+        56%, 100% { opacity: 0; }
+      }
+      @keyframes zap {
+        0%, 50% { opacity: 0; }
+        51%, 64% { opacity: 1; }
+        66%, 100% { opacity: 0; }
+      }
+      @keyframes twinkle { from { opacity: .25; transform: scale(.6); } to { opacity: 1; transform: scale(1); } }
+      @keyframes flicker { from { transform: scale(1, 1); } to { transform: scale(.85, 1.15); } }
+      @keyframes spark { from { opacity: .2; transform: scale(.4) rotate(0); } to { opacity: 1; transform: scale(1) rotate(45deg); } }
+      @media (prefers-reduced-motion: reduce) {
+        * { animation-duration: 0s !important; animation-delay: 0s !important; }
+        .part, .squash, .alive, .eye, .arm, .keeper, .bar { animation: none !important; opacity: 1 !important; transform: none !important; }
+      }
+    </style>
+  </defs>
+
+  <g clip-path="url(#frame)">
+    <!-- night sky -->
+    <rect width="512" height="512" fill="url(#sky)"/>
+    <circle cx="428" cy="84" r="70" fill="#f6edc0" opacity=".12"/>
+    <circle cx="428" cy="84" r="36" fill="#f6edc0"/>
+    <circle cx="416" cy="74" r="7" fill="#e2d7a2"/>
+    <circle cx="440" cy="96" r="5" fill="#e2d7a2"/>
+    <circle cx="436" cy="70" r="3" fill="#e2d7a2"/>
+    <g fill="#fff6d0">
+      <circle class="star" cx="60" cy="60" r="3"/>
+      <circle class="star" cx="140" cy="110" r="2"/>
+      <circle class="star" cx="210" cy="50" r="2.5"/>
+      <circle class="star" cx="330" cy="40" r="2"/>
+      <circle class="star" cx="360" cy="140" r="2.5"/>
+      <circle class="star" cx="100" cy="170" r="2"/>
+      <circle class="star" cx="480" cy="190" r="2"/>
+    </g>
+
+    <!-- distant hill + tombstones -->
+    <path d="M0 360 Q90 320 190 350 T400 340 T512 330 L512 512 L0 512Z" fill="#241d3d"/>
+    <g fill="#6d6f8c" stroke="#3b3a55" stroke-width="3">
+      <path d="M34 396 V350 Q34 326 58 326 Q82 326 82 350 V396Z"/>
+      <path d="M420 398 V356 Q420 336 440 336 Q460 336 460 356 V398Z"/>
+      <path d="M474 398 V362 h-12 v-12 h12 v-12 h12 v12 h12 v12 h-12 v36Z"/>
+    </g>
+    <text x="58" y="364" font-family="Georgia, serif" font-size="14" font-weight="bold" fill="#3b3a55" text-anchor="middle">RIP</text>
+
+    <!-- ground -->
+    <path d="M0 394 Q128 378 256 392 T512 390 L512 512 L0 512Z" fill="#2f4a36"/>
+    <path d="M0 394 Q128 378 256 392 T512 390" fill="none" stroke="#5f8f4e" stroke-width="5" stroke-linecap="round"/>
+    <path d="M70 392 l4 -10 l3 9 M118 386 l3 -9 l4 8 M370 394 l4 -10 l3 9 M455 392 l3 -9 l4 8" fill="none" stroke="#5f8f4e" stroke-width="3" stroke-linecap="round"/>
+
+    <!-- ladder + lantern -->
+    <g stroke="#8a5d38" stroke-width="6" stroke-linecap="round">
+      <line x1="146" y1="304" x2="138" y2="392"/>
+      <line x1="186" y1="304" x2="194" y2="392"/>
+      <line x1="145" y1="304" x2="187" y2="304"/>
+      <line x1="143" y1="332" x2="189" y2="332"/>
+      <line x1="141" y1="360" x2="191" y2="360"/>
+    </g>
+    <circle cx="112" cy="372" r="34" fill="url(#glow)"/>
+    <g>
+      <path d="M104 352 q8 -12 16 0" fill="none" stroke="#3a3040" stroke-width="3"/>
+      <rect x="100" y="352" width="24" height="30" rx="5" fill="#3a3040"/>
+      <rect x="104" y="356" width="16" height="22" rx="3" fill="#ffe28a"/>
+      <path class="flame" d="M112 376 q-6 -7 0 -16 q6 9 0 16Z" fill="#ff9a3c"/>
+      <rect x="98" y="380" width="28" height="6" rx="2" fill="#3a3040"/>
+    </g>
+
+    <!-- the zombie -->
+    <g class="alive">
+      <!-- legs: one chunky blue, one skinny green -->
+      <g class="part legs">
+        <rect x="256" y="330" width="30" height="58" rx="11" fill="#7bb3a5"/>
+        <path d="M258 356 h26" stroke="#2d2840" stroke-width="2.5" stroke-dasharray="4 3"/>
+        <rect x="302" y="330" width="17" height="58" rx="8" fill="#9ccf6e"/>
+        <ellipse cx="268" cy="390" rx="22" ry="8" fill="#3b2f2a"/>
+        <ellipse cx="314" cy="390" rx="14" ry="7" fill="#5a3e30"/>
+      </g>
+      <!-- torso -->
+      <g class="part torso">
+        <rect x="244" y="270" width="88" height="72" rx="22" fill="#6a5a8c"/>
+        <path d="M250 330 l8 12 l8 -12 l8 12 l8 -12 l8 12 l8 -12 l8 12 l8 -12 l8 12 l8 -12" fill="#6a5a8c" stroke="#6a5a8c" stroke-width="2"/>
+        <rect x="288" y="292" width="24" height="22" rx="3" fill="#c9845a" transform="rotate(8 300 303)"/>
+        <path d="M286 292 l4 4 M286 312 l4 -4 M310 292 l4 4 M310 312 l4 -4" stroke="#2d2840" stroke-width="2" stroke-linecap="round"/>
+        <rect x="270" y="262" width="34" height="16" rx="5" fill="#8cbf60"/>
+        <path d="M272 270 h30" stroke="#2d2840" stroke-width="2.5" stroke-dasharray="4 3"/>
+      </g>
+      <!-- arms: one tiny, one huge -->
+      <g class="part arms">
+        <rect x="228" y="282" width="20" height="28" rx="10" fill="#7bb3a5"/>
+        <circle cx="236" cy="312" r="7" fill="#7bb3a5"/>
+        <g transform="rotate(-10 336 284)">
+          <rect x="320" y="276" width="32" height="96" rx="16" fill="#9ccf6e"/>
+          <path d="M322 318 h28" stroke="#2d2840" stroke-width="2.5" stroke-dasharray="4 3"/>
+          <circle cx="336" cy="376" r="19" fill="#9ccf6e"/>
+          <path d="M324 386 v10 M334 390 v10 M344 388 v9" stroke="#9ccf6e" stroke-width="7" stroke-linecap="round"/>
+        </g>
+      </g>
+      <!-- giant head -->
+      <g class="part head">
+        <g class="squash">
+          <rect x="196" y="228" width="16" height="16" rx="3" fill="#9aa0b5"/>
+          <rect x="358" y="228" width="16" height="16" rx="3" fill="#9aa0b5"/>
+          <rect x="208" y="124" width="154" height="146" rx="40" fill="#9ccf6e"/>
+          <path d="M322 124 h0 q40 0 40 40 v66 q0 40 -40 40 Z" fill="#86b95c"/>
+          <path d="M322 168 v98" stroke="#2d2840" stroke-width="2.5" stroke-dasharray="5 4"/>
+          <path d="M318 180 h8 M318 200 h8 M318 220 h8 M318 240 h8" stroke="#2d2840" stroke-width="2" stroke-linecap="round"/>
+          <path d="M208 172 V152 Q208 124 240 124 H330 Q362 124 362 152 V174 L348 160 L334 176 L320 160 L306 176 L292 160 L278 176 L264 160 L250 176 L236 160 L222 176Z" fill="#2d2840"/>
+          <path d="M226 186 Q250 180 274 186" fill="none" stroke="#2d2840" stroke-width="2.5"/>
+          <path d="M232 181 l-2 9 M244 179 l0 9 M256 180 l2 9 M266 182 l3 8" stroke="#2d2840" stroke-width="2" stroke-linecap="round"/>
+          <g class="eye">
+            <circle cx="256" cy="214" r="21" fill="#fff"/>
+            <circle cx="261" cy="218" r="10" fill="#1d1a26"/>
+            <circle cx="265" cy="213" r="3.5" fill="#fff"/>
+          </g>
+          <g class="eye">
+            <circle cx="320" cy="218" r="11" fill="#fff"/>
+            <circle cx="322" cy="220" r="5.5" fill="#1d1a26"/>
+            <circle cx="324" cy="217" r="2" fill="#fff"/>
+          </g>
+          <circle cx="236" cy="244" r="9" fill="#ff8fa3" opacity=".45"/>
+          <circle cx="342" cy="246" r="7" fill="#ff8fa3" opacity=".45"/>
+          <path d="M262 246 Q288 262 314 244" fill="none" stroke="#1d1a26" stroke-width="4" stroke-linecap="round"/>
+          <path d="M282 252 h10 v8 h-10Z" fill="#fff"/>
+        </g>
+      </g>
+      <!-- it's alive! -->
+      <g class="zap" fill="#ffe14d" stroke="#ffb800" stroke-width="2" stroke-linejoin="round">
+        <path d="M188 120 l14 20 h-9 l12 22 l-24 -26 h10Z"/>
+        <path d="M378 116 l-14 22 h9 l-12 22 l24 -28 h-10Z"/>
+      </g>
+    </g>
+
+    <!-- tiny gravekeeper on the ladder -->
+    <g class="keeper">
+      <rect x="157" y="288" width="6" height="14" rx="2" fill="#2a2230"/>
+      <rect x="169" y="288" width="6" height="14" rx="2" fill="#2a2230"/>
+      <path d="M153 292 L158 262 H174 L179 292Z" fill="#7a5434"/>
+      <path d="M166 264 v26" stroke="#5a3b22" stroke-width="2"/>
+      <circle cx="166" cy="250" r="13" fill="#f2c9a0"/>
+      <circle cx="161" cy="250" r="1.8" fill="#1d1a26"/>
+      <circle cx="171" cy="250" r="1.8" fill="#1d1a26"/>
+      <circle cx="157" cy="255" r="2.5" fill="#ff8fa3" opacity=".6"/>
+      <circle cx="175" cy="255" r="2.5" fill="#ff8fa3" opacity=".6"/>
+      <path d="M163 257 q3 2 6 0" fill="none" stroke="#1d1a26" stroke-width="1.5" stroke-linecap="round"/>
+      <ellipse cx="166" cy="240" rx="19" ry="4.5" fill="#2a2230"/>
+      <rect x="156" y="218" width="20" height="22" rx="3" fill="#2a2230"/>
+      <rect x="156" y="232" width="20" height="4" fill="#b04a4a"/>
+      <!-- stitching arm with needle + thread -->
+      <g class="arm">
+        <rect x="172" y="266" width="22" height="7" rx="3.5" fill="#7a5434"/>
+        <circle cx="196" cy="269.5" r="4.5" fill="#f2c9a0"/>
+        <line x1="194" y1="270" x2="224" y2="262" stroke="#d9dde8" stroke-width="2.5" stroke-linecap="round"/>
+        <path d="M195 271 q4 22 -6 30 q-8 6 -4 14" fill="none" stroke="#e0485a" stroke-width="1.8" stroke-linecap="round"/>
+      </g>
+    </g>
+    <path class="spark" d="M230 254 l3 7 l7 3 l-7 3 l-3 7 l-3 -7 l-7 -3 l7 -3Z" fill="#fff6a8"/>
+
+    <!-- lightning flash -->
+    <rect class="flash" width="512" height="512" fill="#e8f3ff"/>
+
+    <!-- title + stitched loading bar -->
+    <g font-family="'Trebuchet MS', 'Arial Rounded MT Bold', Verdana, sans-serif" font-weight="900" text-anchor="middle">
+      <text x="256" y="452" font-size="42" fill="#1c1430" stroke="#1c1430" stroke-width="10" stroke-linejoin="round" letter-spacing="2">EINSTEIN FRANK</text>
+      <text x="256" y="452" font-size="42" fill="#b8ec7e" letter-spacing="2">EINSTEIN FRANK</text>
+    </g>
+    <rect x="136" y="470" width="240" height="18" rx="9" fill="#1c1430" stroke="#b8ec7e" stroke-width="3"/>
+    <rect class="bar" x="141" y="475" width="230" height="8" rx="4" fill="#b8ec7e"/>
+    <line x1="146" y1="479" x2="366" y2="479" stroke="#1c1430" stroke-width="2" stroke-dasharray="6 6"/>
+  </g>
+</svg>
