@@ -4,18 +4,33 @@ import { state, lvl, statMult, mismatchPenalty } from './state.js';
 
 const pick = arr => arr[Math.floor(Math.random() * arr.length)];
 
+export const ARM_KEYS = ['armL', 'armR', 'armL2', 'armR2'];
+export const LEG_KEYS = ['legL', 'legR', 'legL2', 'legR2'];
+const present = (parts, keys) => keys.filter(k => parts[k]);
+const avgSize = (parts, keys) => { const ks = present(parts, keys); return ks.reduce((a, k) => a + parts[k].size, 0) / (ks.length || 1); };
+const spread = (parts, keys) => { const sizes = present(parts, keys).map(k => parts[k].size); return Math.max(...sizes) - Math.min(...sizes); };
+
+// How many of the 9 required slots a mannequin has filled. A zombie needs exactly two arms
+// and two legs, and it does not matter which side they are from.
+export function benchProgress(bench) {
+  const p = bench.parts;
+  let have = ['head', 'ears', 'eyes', 'mouth', 'torso'].filter(k => p[k]).length;
+  have += Math.min(2, present(p, ARM_KEYS).length) + Math.min(2, present(p, LEG_KEYS).length);
+  return { have, total: 9, full: have === 9 };
+}
+
 export function detectMutations(parts) {
   const sz = k => parts[k].size;
   const T = sz('torso');
-  const legs = (sz('legL') + sz('legR')) / 2;
-  const arms = (sz('armL') + sz('armR')) / 2;
+  const legs = avgSize(parts, LEG_KEYS);
+  const arms = avgSize(parts, ARM_KEYS);
   const out = [];
   if (legs >= T + 1) out.push('tall');
   if (legs <= T - 1) out.push('stubby');
   if (T >= Math.max(arms, legs) + 1) out.push('fat');
   if (arms >= T + 1) out.push('brute');
   if (sz('head') >= T + 1) out.push('bobble');
-  if (Math.abs(sz('legL') - sz('legR')) >= 1 || Math.abs(sz('armL') - sz('armR')) >= 1) out.push('lopsided');
+  if (spread(parts, LEG_KEYS) >= 1 || spread(parts, ARM_KEYS) >= 1) out.push('lopsided');
   return out;
 }
 
@@ -23,15 +38,14 @@ export function detectMutations(parts) {
 export function qualityOf(sizes) {
   const t = sizes.torso;
   let diff = 0, extras = 0;
-  for (const k of SLOTS) diff += Math.abs(sizes[k] - t);
-  for (const k of EXTRA_SLOTS) if (sizes[k]) { diff += Math.abs(sizes[k] - t); extras++; }
+  for (const k of [...SLOTS, ...EXTRA_SLOTS]) if (sizes[k]) diff += Math.abs(sizes[k] - t);
+  for (const k of EXTRA_SLOTS) if (sizes[k]) extras++;
   return Math.max(0.35, 1 - mismatchPenalty() * diff - 0.15 * extras);
 }
 export function benchQuality(bench) {
   if (!bench.size) return 1;
   const sizes = {};
-  for (const k of SLOTS) sizes[k] = bench.parts[k] ? bench.parts[k].size : bench.size;
-  for (const k of EXTRA_SLOTS) if (bench.parts[k]) sizes[k] = bench.parts[k].size;
+  for (const k of [...SLOTS, ...EXTRA_SLOTS]) if (bench.parts[k]) sizes[k] = bench.parts[k].size;
   sizes.torso = bench.parts.torso ? bench.parts.torso.size : bench.size;
   return qualityOf(sizes);
 }
@@ -86,16 +100,15 @@ export function isMatching(z) {
 export function zombieStats(z) {
   const p = k => z.parts[k].size * (1 + 0.25 * z.parts[k].level);
   const has = k => !!z.parts[k];
-  let hp = 4 * p('legL') + 4 * p('legR') + 14 * p('torso') + 5 * p('head');
-  let atk = 2.5 * p('armL') + 2.5 * p('armR') + 1.5 * p('mouth');
-  let speed = 30 + 5 * (p('legL') + p('legR')) / 2;
-  let extras = 0;
-  // Extra limbs help a little but make the zombie clumsy (see qualityOf for the extra penalty).
-  for (const k of ['armL2', 'armR2']) if (has(k)) { atk += 1.0 * p(k); extras++; }
-  for (const k of ['legL2', 'legR2']) if (has(k)) { hp += 1.6 * p(k); extras++; }
+  const armKeys = present(z.parts, ARM_KEYS), legKeys = present(z.parts, LEG_KEYS);
+  let hp = 4 * legKeys.reduce((a, k) => a + p(k), 0) + 14 * p('torso') + 5 * p('head');
+  let atk = 2.5 * armKeys.reduce((a, k) => a + p(k), 0) + 1.5 * p('mouth');
+  let speed = 30 + 5 * legKeys.reduce((a, k) => a + p(k), 0) / (legKeys.length || 1);
+  // Two limbs from the same side make the zombie clumsy (qualityOf adds the quality penalty).
+  const extras = EXTRA_SLOTS.filter(has).length;
   speed *= Math.pow(0.92, extras);
   let crit = 0.03 * p('eyes');
-  let dodge = 0.015 * p('ears');
+  let dodge = 0.015 * p('ears') * Math.pow(0.5, extras);
   let defense = 0;
   const int = intelligence(z);
   const brainMult = 1 + int / 100;
