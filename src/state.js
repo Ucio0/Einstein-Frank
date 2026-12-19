@@ -26,6 +26,8 @@ export function newRun(prev) {
     nextPartId: 1,
     groundParts: [],   // parts lying in the graveyard
     incomingParts: [], // parts returned from hunts, placed at dawn
+    ratLoot: [],       // what the rats found during the hunt, shown off at dawn
+    scatteredDay: 0,   // last day random pieces were scattered
     benches: Array.from({ length: 6 }, () => ({ size: 0, parts: {} })), // mannequins: placed parts
     unlockedAreas: ['farm'],
     alert: {}, // area id -> alert level

@@ -1,5 +1,5 @@
 // Entry point: screens, game loop and wiring between graveyard, camp and hunt.
-import { AREAS, ABILITIES, UPGRADES, SPARK_UPGRADES, CLASSES, PART_INFO, SLOTS, SIZE_NAMES, SIZE_COLORS, PASSIVES, MUTATIONS, ELEMENTS, HUMANS } from './data.js';
+import { AREAS, ABILITIES, UPGRADES, SPARK_UPGRADES, CLASSES, PART_INFO, SLOTS, EXTRA_SLOTS, baseType, SIZE_NAMES, SIZE_COLORS, PASSIVES, MUTATIONS, ELEMENTS, HUMANS } from './data.js';
 import * as S from './state.js';
 import { state, settings, lvl, slvl } from './state.js';
 import { initAudio, applyVolumes, sfx } from './audio.js';
@@ -153,7 +153,7 @@ function openStitch(i) {
   const preview = createZombie(b, '', stitchClass);
   const hasBrain = !!b.parts.brain;
   $('zName').value = '';
-  const parts = SLOTS.map(s => `${PART_INFO[s].name}: ${SIZE_NAMES[b.parts[s].size]}${b.parts[s].element ? ' (' + ELEMENTS[b.parts[s].element].name + ')' : ''}`).join(' \u2022 ');
+  const parts = [...SLOTS, ...EXTRA_SLOTS.filter(k => b.parts[k])].map(s => `${PART_INFO[s].name}: ${SIZE_NAMES[b.parts[s].size]}${b.parts[s].element ? ' (' + ELEMENTS[b.parts[s].element].name + ')' : ''}`).join(' \u2022 ');
   $('stitchInfo').innerHTML = `<p class="small">${parts}</p>` +
     `<p>Quality: <b>${Math.round(preview.quality * 100)}%</b>${preview.quality < 0.995 ? ' (mismatched sizes)' : ''}</p>` + (preview.mutations.length ? `<p>Mutations: ${preview.mutations.map(m => `<span class="tag mut" title="${MUTATIONS[m].desc}">${MUTATIONS[m].name}</span>`).join('')}</p>` : '') +
     (hasBrain ? `<p class="tag warn">It has a brain (size ${b.parts.brain.size}). It will think for itself, and may refuse orders.</p>` : '<p class="small">Brainless: loyal and obedient.</p>');
@@ -277,6 +277,7 @@ function showResults(r) {
     `<p>Humans eaten: <b>${r.kills}</b> \u2022 Escaped: ${r.escaped} \u2022 Gold earned: <b class="goldbox">${fmt(r.gold)}</b></p>`,
     `<p>Survivors: ${r.survivors} \u2022 Fallen: ${r.lost.length}${r.lost.length ? ' (' + r.lost.join(', ') + ')' : ''}</p>`,
     `<p>Body parts recovered: <b>${r.parts}</b> (they will be waiting in the graveyard at dawn)</p>`,
+    ...(state.ratLoot.length ? [`<p>\u{1F400} Your rats found ${r.ratGold ? fmt(r.ratGold) + ' gold' : ''}${r.ratGold && r.ratParts ? ' and ' : ''}${r.ratParts ? r.ratParts + ' body part' + (r.ratParts > 1 ? 's' : '') : ''}. They will show you at dawn. Pet them!</p>`] : []),
   ];
   if (r.refused.length) lines.push(`<p class="tag warn">Refused to fight: ${r.refused.join(', ')}. Too smart for your own good.</p>`);
   if (r.deserted.length) lines.push(`<p class="tag warn">Walked away and never came back: ${r.deserted.join(', ')}</p>`);
@@ -329,7 +330,7 @@ function renderArmy(body) {
       st.elements.map(e => `<span class="tag" style="color:${ELEMENTS[e.type].color}">${ELEMENTS[e.type].name}</span>`).join('') +
       (z.brain ? `<div class="tag warn">Brain lv${z.brain.level}: smart ${st.int}. ${refuse}% refuse orders${desert ? ', ' + desert + '% desert' : ''}</div>` : '');
     const parts = el('div', 'parts');
-    for (const s of [...SLOTS, ...(z.brain ? ['brain'] : [])]) {
+    for (const s of [...SLOTS, ...EXTRA_SLOTS.filter(k => z.parts[k]), ...(z.brain ? ['brain'] : [])]) {
       const p = s === 'brain' ? z.brain : z.parts[s];
       const cost = partUpgradeCost(z, s);
       parts.appendChild(el('span', '', `${PART_INFO[s].name}: <span style="color:${SIZE_COLORS[p.size]}">${SIZE_NAMES[p.size]}</span> +${p.level}`));
@@ -345,7 +346,7 @@ function renderArmy(body) {
     const rel = el('button', 'danger', 'Dismantle'); rel.title = 'Returns all its body parts to the graveyard.';
     rel.onclick = async () => {
       if (!await confirmDialog({ title: `Dismantle ${displayName(z)}?`, text: 'Its body parts go back into the graveyard.', yes: 'Dismantle' })) return;
-      for (const s of SLOTS) state.incomingParts.push({ id: state.nextPartId++, type: s, size: z.parts[s].size, element: z.parts[s].element, seed: Math.floor(Math.random() * 1000), x: 0, z: 0, rot: 0 });
+      for (const s of Object.keys(z.parts)) state.incomingParts.push({ id: state.nextPartId++, type: baseType(s), size: z.parts[s].size, element: z.parts[s].element, seed: Math.floor(Math.random() * 1000), x: 0, z: 0, rot: 0 });
       if (z.brain) state.incomingParts.push({ id: state.nextPartId++, type: 'brain', size: z.brain.size, element: null, seed: 1, x: 0, z: 0, rot: 0 });
       state.zombies = state.zombies.filter(o => o !== z); renderCamp(); S.save();
     };

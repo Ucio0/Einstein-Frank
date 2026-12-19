@@ -5,6 +5,11 @@ export const HUNT_SECONDS = 60;
 
 export const SLOTS = ['head', 'ears', 'eyes', 'mouth', 'torso', 'armL', 'armR', 'legL', 'legR'];
 export const ALL_PARTS = [...SLOTS, 'brain'];
+// Optional second limbs on the same side: clumsy and weaker, but they still hunt.
+export const EXTRA_SLOTS = ['armL2', 'armR2', 'legL2', 'legR2'];
+export const BASE_OF = { armL2: 'armL', armR2: 'armR', legL2: 'legL', legR2: 'legR' };
+export const EXTRA_OF = { armL: 'armL2', armR: 'armR2', legL: 'legL2', legR: 'legR2' };
+export const baseType = slot => BASE_OF[slot] || slot;
 
 export const PART_INFO = {
   head:  { name: 'Head',      group: 'head'  },
@@ -17,10 +22,15 @@ export const PART_INFO = {
   legL:  { name: 'Left Leg',  group: 'legs'  },
   legR:  { name: 'Right Leg', group: 'legs'  },
   brain: { name: 'Brain',     group: 'brain' },
+  armL2: { name: 'Extra Left Arm',  group: 'arms' },
+  armR2: { name: 'Extra Right Arm', group: 'arms' },
+  legL2: { name: 'Extra Left Leg',  group: 'legs' },
+  legR2: { name: 'Extra Right Leg', group: 'legs' },
 };
 
 export const SIZE_NAMES = ['', 'Tiny', 'Small', 'Medium', 'Large', 'Huge'];
-export const SIZE_COLORS = ['', '#7fd1ff', '#8dff9a', '#ffe27a', '#ffa45c', '#ff5c7a'];
+// Parts of the same size share a color, so sets are easy to spot: tiny gray, small green, medium blue, large purple, huge orange.
+export const SIZE_COLORS = ['', '#c9c9d4', '#5fe36a', '#4aa3ff', '#b36bff', '#ff8a3c'];
 
 export const ELEMENTS = {
   fire:   { name: 'Burning', color: '#ff7a1a', desc: 'sets enemies on fire' },
