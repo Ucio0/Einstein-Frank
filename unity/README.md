@@ -20,7 +20,7 @@ Both input systems work. The scripts use the new Input System package if the pro
 
 ## Controls
 
-Same as the web version: WASD to walk, mouse to look (click the game view to grab the mouse), E or left click to pick up, place and pet rats, hold E at a full mannequin to stitch, Q to drop, R to clear a mannequin, Esc to pause. During the hunt, keys 1 to 4 use abilities, and you click the field to aim them.
+Same as the web version: WASD to walk, mouse to look (click the game view to grab the mouse), E or left click to pick up, place and pet rats, hold E at a full mannequin to stitch, Q to drop, R to clear a mannequin (or take parts back off the sacrifice altar), Esc to pause. During the hunt, keys 1 to 4 use abilities, and you click the field to aim them.
 
 ## How the code is organised
 
@@ -31,7 +31,7 @@ Everything lives in `Assets/EinsteinFrank/Scripts`, one file per web module:
 | `GameData.cs` | `src/data.js` | Body parts, sizes, elements, classes, passives, mutations, humans, areas, abilities, upgrades |
 | `GameState.cs` | `src/state.js` | Save data, PlayerPrefs save and load, derived values such as carry capacity and spawn rate |
 | `ZombieLogic.cs` | `src/zombie.js` | Stitching quality, mutations, zombie stats |
-| `Graveyard.cs` | `src/graveyard.js` | The first-person day: graveyard, parts, mannequins, rats, stitching |
+| `Graveyard.cs` | `src/graveyard.js` | The first-person day: graveyard, parts, mannequins, rats, stitching needle, sacrifice altar |
 | `Hunt.cs` | `src/hunt.js` | The night battle simulation and its 2D sprites |
 | `GameManager.cs` | `src/main.js` | Game flow between title, day, night and the lab |
 | `GameUI.cs` | `index.html`, `styles.css` | Every screen, drawn with Unity's immediate-mode GUI |

@@ -67,6 +67,10 @@ export const sfx = {
   boom: () => { noise(0.5, { vol: 0.4, freq: 200, type: 'lowpass' }); },
   ability: () => { tone(200, 0.3, { type: 'sawtooth', vol: 0.15, slide: 300 }); noise(0.3, { vol: 0.15, freq: 900 }); },
   bell: () => { [0, 0.02].forEach(d => tone(196, 2.5, { type: 'sine', vol: 0.3, delay: d })); tone(392, 1.5, { type: 'sine', vol: 0.1 }); },
+  // Needle punching through skin, then the thread being pulled tight.
+  stitch: () => { tone(1500 + Math.random() * 300, 0.03, { type: 'triangle', vol: 0.12, slide: -600 }); noise(0.05, { vol: 0.18, freq: 4200, q: 2, delay: 0.015 }); noise(0.16, { vol: 0.14, freq: 1700 + Math.random() * 400, q: 4, delay: 0.07 }); },
+  // The altar swallows two parts and spits out a new one.
+  sacrifice: () => { noise(0.7, { vol: 0.35, freq: 160, type: 'lowpass' }); tone(65, 1.2, { type: 'sawtooth', vol: 0.22, slide: -25, attack: 0.05 }); tone(220, 1.1, { type: 'sine', vol: 0.12, slide: 440, delay: 0.35, attack: 0.3 }); tone(330, 1.0, { type: 'sine', vol: 0.08, slide: 660, delay: 0.45, attack: 0.3 }); },
   click: () => { tone(600, 0.04, { type: 'square', vol: 0.05 }); },
 };
 

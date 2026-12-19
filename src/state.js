@@ -28,6 +28,7 @@ export function newRun(prev) {
     incomingParts: [], // parts returned from hunts, placed at dawn
     ratLoot: [],       // what the rats found during the hunt, shown off at dawn
     scatteredDay: 0,   // last day random pieces were scattered
+    altar: [],         // up to two parts waiting to be sacrificed
     benches: Array.from({ length: 6 }, () => ({ size: 0, parts: {} })), // mannequins: placed parts
     unlockedAreas: ['farm'],
     alert: {}, // area id -> alert level
@@ -48,6 +49,7 @@ export function load() {
     const raw = localStorage.getItem(SAVE_KEY);
     state = raw ? Object.assign(newRun(), JSON.parse(raw)) : newRun();
     delete state.bench;
+    if (!Array.isArray(state.altar)) state.altar = [];
     if (!Array.isArray(state.benches) || state.benches.length < 6) state.benches = newRun().benches;
   } catch (e) {
     console.warn('Save could not be read, starting fresh', e);

@@ -161,13 +161,11 @@ function openStitch(i) {
   show('stitch');
 }
 function renderClassPick() {
-  const unlocked = { brawler: true, tank: !!lvl('tank'), spitter: !!lvl('spitter'), plague: !!lvl('plague') };
+  // Every class is available from the start.
   $('classPick').innerHTML = '';
   for (const [id, c] of Object.entries(CLASSES)) {
-    const key = id === 'plague' ? 'plague' : id;
     const btn = document.createElement('button');
     btn.textContent = c.name; btn.title = c.desc;
-    btn.disabled = !unlocked[key];
     if (id === stitchClass) btn.classList.add('active');
     btn.onclick = () => { stitchClass = id; renderClassPick(); };
     $('classPick').appendChild(btn);
@@ -242,7 +240,7 @@ $('btnHunt').onclick = () => {
   buildAbilityBar();
   lastT = performance.now();
 };
-$('btnSpeed').onclick = () => { hunt.speed = hunt.speed === 1 ? 2 : hunt.speed === 2 ? 4 : 1; $('btnSpeed').textContent = `Speed x${hunt.speed}`; };
+$('btnSpeed').onclick = () => { hunt.speed = hunt.speed === 1 ? 2 : hunt.speed === 2 ? 4 : hunt.speed === 4 ? 10 : 1; $('btnSpeed').textContent = `Speed x${hunt.speed}`; };
 
 function buildAbilityBar() {
   const bar = $('abilityBar'); bar.innerHTML = '';
@@ -360,7 +358,6 @@ function renderUpgrades(body) {
   for (const u of UPGRADES) {
     if (u.cat !== cat) { cat = u.cat; body.appendChild(el('h3', 'cat-title', cat)); grid = el('div', 'cards'); body.appendChild(grid); }
     const l = lvl(u.id);
-    if (u.id === 'plague' && !lvl('tank')) continue;
     const c = el('div', 'card');
     const maxed = l >= u.max;
     c.innerHTML = `<h4>${u.name} <span class="small">${l}/${u.max}</span></h4><div class="desc">${maxed ? 'Maxed out.' : u.desc(l)}</div>`;

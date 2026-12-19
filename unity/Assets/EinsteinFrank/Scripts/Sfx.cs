@@ -176,6 +176,14 @@ namespace EinsteinFrank
             Add("boom", 0.55f, b => Noise(b, 0.5f, 0.4f, 200, 0.7f, true));
             Add("ability", 0.35f, b => { Tone(b, 200, 0.3f, Wave.Saw, 0.15f, 300); Noise(b, 0.3f, 0.15f, 900); });
             Add("bell", 2.6f, b => { Tone(b, 196, 2.5f, Wave.Sine, 0.3f); Tone(b, 196, 2.5f, Wave.Sine, 0.3f, 0, 0.02f); Tone(b, 392, 1.5f, Wave.Sine, 0.1f); });
+            // Needle punching through skin, then the thread pulled tight (three variants so it does not sound robotic).
+            for (int v = 0; v < 3; v++)
+            {
+                float k = v * 150;
+                Add("stitch" + v, 0.25f, b => { Tone(b, 1500 + k, 0.03f, Wave.Triangle, 0.12f, -600); Noise(b, 0.05f, 0.18f, 4200, 2, false, 0.015f); Noise(b, 0.16f, 0.14f, 1700 + k, 4, false, 0.07f); });
+            }
+            // The altar swallows two parts and spits out a new one.
+            Add("sacrifice", 1.6f, b => { Noise(b, 0.7f, 0.35f, 160, 0.7f, true); Tone(b, 65, 1.2f, Wave.Saw, 0.22f, -25, 0, 0.05f); Tone(b, 220, 1.1f, Wave.Sine, 0.12f, 440, 0.35f, 0.3f); Tone(b, 330, 1.0f, Wave.Sine, 0.08f, 660, 0.45f, 0.3f); });
             Add("click", 0.05f, b => Tone(b, 600, 0.04f, Wave.Square, 0.05f));
 
             float[] scale = { 220, 261.6f, 293.7f, 329.6f, 349.2f, 415.3f, 440, 523.3f };

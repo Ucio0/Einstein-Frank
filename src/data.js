@@ -107,9 +107,6 @@ export const UPGRADES = [
   { id: 'cursed',   cat: 'Graveyard', name: 'Cursed Soil',        max: 5, cost: l => 200 * Math.pow(2.5, l), desc: () => 'Elemental arms (fire, ice, rot) surface more often.' },
   // Mad science
   { id: 'mutation', cat: 'Mad Science', name: 'Mutation Lab',     max: 3, cost: l => [300, 1500, 7000][l], desc: () => 'Better stitching: size-mismatch penalty is 30% smaller.' },
-  { id: 'tank',     cat: 'Mad Science', name: 'Tank Blueprints',  max: 1, cost: () => 400,  desc: () => 'Unlocks the Tank class.' },
-  { id: 'spitter',  cat: 'Mad Science', name: 'Bile Glands',      max: 1, cost: () => 900,  desc: () => 'Unlocks the ranged Spitter class.' },
-  { id: 'plague',   cat: 'Mad Science', name: 'Plague Vials',     max: 1, cost: () => 1800, desc: () => 'Unlocks the Plaguebearer, an undead healer.' },
   { id: 'hp',       cat: 'Mad Science', name: 'Reinforced Stitching', max: 20, cost: l => 60 * Math.pow(1.7, l), desc: () => '+10% zombie health.' },
   { id: 'atk',      cat: 'Mad Science', name: 'Sharpened Bones',  max: 20, cost: l => 60 * Math.pow(1.7, l), desc: () => '+10% zombie attack.' },
   // Abilities

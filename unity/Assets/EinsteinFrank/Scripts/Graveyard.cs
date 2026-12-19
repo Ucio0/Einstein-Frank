@@ -14,6 +14,19 @@ namespace EinsteinFrank
         const float Reach = 3.2f;
         const int MaxGround = 30;
         static readonly Vector3 RatDrop = new Vector3(-9, 0, -8);
+        // Sacrifice altar, next to the lineup of finished zombies.
+        static readonly Vector3 AltarPos = new Vector3(9.5f, 0, 8.5f);
+        const float AltarYaw = 20f; // turned a little toward the middle of the graveyard
+        // Where the needle sews while you hold E, in mannequin-local coordinates (neck, shoulders, waist, hips).
+        static readonly Vector3[][] Seams =
+        {
+            new[] { new Vector3(-0.18f, 1.70f, 0.28f), new Vector3(0.18f, 1.70f, 0.28f) },
+            new[] { new Vector3(-0.42f, 1.55f, 0.22f), new Vector3(-0.22f, 1.38f, 0.26f) },
+            new[] { new Vector3(0.42f, 1.55f, 0.22f), new Vector3(0.22f, 1.38f, 0.26f) },
+            new[] { new Vector3(-0.22f, 1.05f, 0.2f), new Vector3(0.22f, 1.05f, 0.2f) },
+            new[] { new Vector3(-0.2f, 0.86f, 0.16f), new Vector3(-0.05f, 0.74f, 0.16f) },
+            new[] { new Vector3(0.2f, 0.86f, 0.16f), new Vector3(0.05f, 0.74f, 0.16f) },
+        };
 
         public GameManager hooks;
         public Camera cam;
@@ -32,6 +45,15 @@ namespace EinsteinFrank
         Transform world, benchGroup, lineup, hand;
         Light lantern, zapLight, moonLight;
         LineRenderer bolt;
+        // altar
+        Transform altar;
+        readonly List<(Transform spot, Renderer rune)> altarSpots = new List<(Transform, Renderer)>();
+        readonly List<Transform> altarFlames = new List<Transform>();
+        Light altarLight;
+        float altarPulse;
+        // stitching needle
+        Transform needle; LineRenderer thread;
+        float stitchAnim; int stitchSoundAt = -1, stitchingBench = -1;
         readonly List<Vector2> tombs = new List<Vector2>();
         readonly List<Transform> mannequins = new List<Transform>();
         readonly Dictionary<int, PartObj> partObjs = new Dictionary<int, PartObj>();
@@ -96,7 +118,7 @@ namespace EinsteinFrank
             {
                 float x, z;
                 do { x = R.Range(-Bounds + 2, Bounds - 2); z = R.Range(-Bounds + 2, Bounds - 2); }
-                while ((Mathf.Abs(x) < 13 && Mathf.Abs(z - BenchZ) < 4.5f) || new Vector2(x, z + 3).magnitude < 3 || new Vector2(x - RatDrop.x, z - RatDrop.z).magnitude < 3);
+                while ((Mathf.Abs(x) < 13 && Mathf.Abs(z - BenchZ) < 4.5f) || new Vector2(x, z + 3).magnitude < 3 || new Vector2(x - RatDrop.x, z - RatDrop.z).magnitude < 3 || new Vector2(x - AltarPos.x, z - AltarPos.z).magnitude < 3.2f);
                 var t = Look.Group("Tomb", world);
                 if (R.Chance(0.7f))
                 {
@@ -136,7 +158,9 @@ namespace EinsteinFrank
                     pivot.localRotation = Quaternion.Euler(0, R.Range(0, 360), R.Range(35, 70) * (j % 2 == 1 ? 1 : -1));
                     Look.Prim(PrimitiveType.Cylinder, bark, pivot, new Vector3(0, 1, 0), new Vector3(0.14f, 1, 0.14f));
                 }
-                float a = R.Range(0, Mathf.PI * 2), r = R.Range(Bounds - 3, Bounds);
+                float a, r;
+                do { a = R.Range(0, Mathf.PI * 2); r = R.Range(Bounds - 3, Bounds); }
+                while (new Vector2(Mathf.Cos(a) * r - AltarPos.x, Mathf.Sin(a) * r - AltarPos.z).magnitude < 4);
                 tree.localPosition = new Vector3(Mathf.Cos(a) * r, 0, Mathf.Sin(a) * r);
             }
 
@@ -158,11 +182,181 @@ namespace EinsteinFrank
             hand = Look.Group("Hand", cam.transform);
             hand.localPosition = new Vector3(0.35f, -0.32f, 0.6f);
 
+            BuildAltar(stone);
+            BuildNeedle();
+
             bolt = new GameObject("Bolt").AddComponent<LineRenderer>();
             bolt.transform.SetParent(world, false);
             bolt.sharedMaterial = Look.Unlit(GameData.Hex("#cfe8ff"));
             bolt.widthMultiplier = 0.08f;
             bolt.enabled = false;
+        }
+
+        // A blood-stained stone altar with two offering bowls and candles. Its front faces -Z (toward the player).
+        void BuildAltar(Material stone)
+        {
+            altar = Look.Group("Sacrifice altar", world);
+            var darkStone = Look.Lit(GameData.Hex("#3e3a40"), null, 0);
+            var blood = Look.Lit(GameData.Hex("#6a0e0e"), GameData.Hex("#220000"), 0.6f);
+            Look.Prim(PrimitiveType.Cube, darkStone, altar, new Vector3(0, 0.12f, 0), new Vector3(2.2f, 0.25f, 1.3f), "base");
+            Look.Prim(PrimitiveType.Cube, stone, altar, new Vector3(0, 0.55f, 0), new Vector3(1.8f, 0.65f, 0.95f), "body");
+            Look.Prim(PrimitiveType.Cube, darkStone, altar, new Vector3(0, 0.94f, 0), new Vector3(2.3f, 0.14f, 1.25f), "top");
+            for (int i = 0; i < 5; i++)
+            {
+                float d = R.Range(0.16f, 0.44f);
+                Look.Prim(PrimitiveType.Cylinder, blood, altar, new Vector3(R.Range(-1f, 1f), 1.012f, R.Range(-0.5f, 0.5f)), new Vector3(d, 0.002f, d), "blood");
+            }
+            Look.Prim(PrimitiveType.Cube, blood, altar, new Vector3(0.4f, 0.68f, -0.485f), new Vector3(0.12f, 0.45f, 0.02f), "drip");
+            foreach (float x in new[] { -0.55f, 0.55f })
+            {
+                Look.Prim(PrimitiveType.Cylinder, darkStone, altar, new Vector3(x, 1.04f, 0), new Vector3(0.62f, 0.04f, 0.62f), "bowl");
+                var rune = Look.Prim(PrimitiveType.Cylinder, Look.Unlit(GameData.Hex("#802020")), altar, new Vector3(x, 1.085f, 0), new Vector3(0.5f, 0.002f, 0.5f), "rune");
+                var spot = Look.Group("offering", altar);
+                spot.localPosition = new Vector3(x, 1.14f, 0);
+                altarSpots.Add((spot, rune.GetComponent<Renderer>()));
+            }
+            var wax = Look.Lit(GameData.Hex("#e8e0c8"), null, 0.2f);
+            var flame = Look.Unlit(GameData.Hex("#ffb040"));
+            foreach (var c in new[] { new Vector3(-1.0f, 0.35f, 0.45f), new Vector3(1.0f, 0.28f, 0.45f), new Vector3(-0.95f, 0.22f, -0.45f), new Vector3(1.05f, 0.4f, -0.4f) })
+            {
+                Look.Prim(PrimitiveType.Cylinder, wax, altar, new Vector3(c.x, 1.01f + c.y / 2, c.z), new Vector3(0.085f, c.y / 2, 0.085f), "candle");
+                var f = Look.Prim(PrimitiveType.Sphere, flame, altar, new Vector3(c.x, 1.01f + c.y + 0.05f, c.z), new Vector3(0.05f, 0.1f, 0.05f), "flame");
+                altarFlames.Add(f.transform);
+            }
+            altarLight = new GameObject("Altar light").AddComponent<Light>();
+            altarLight.transform.SetParent(altar, false);
+            altarLight.transform.localPosition = new Vector3(0, 1.8f, -0.4f);
+            altarLight.type = LightType.Point; altarLight.color = GameData.Hex("#ff3a2a"); altarLight.range = 7; altarLight.intensity = 1.5f;
+            Look.Label("Sacrifice altar", GameData.Hex("#ff8a7a"), 0.6f, altar).transform.localPosition = new Vector3(0, 2.1f, 0);
+            altar.localPosition = AltarPos;
+            altar.localRotation = Quaternion.Euler(0, AltarYaw, 0);
+        }
+
+        // A steel needle with a pale thread, shown sewing the mannequin while you hold E.
+        void BuildNeedle()
+        {
+            var steel = Look.Lit(GameData.Hex("#d8dde6"), null, 0.8f, 0.9f);
+            needle = Look.Group("Needle", world);
+            Look.Prim(PrimitiveType.Cylinder, steel, needle, new Vector3(0, 0.16f, 0), new Vector3(0.024f, 0.16f, 0.024f), "shaft");
+            Look.Prim(PrimitiveType.Cylinder, steel, needle, new Vector3(0, -0.02f, 0), new Vector3(0.012f, 0.03f, 0.012f), "tip");
+            Look.Prim(PrimitiveType.Sphere, steel, needle, new Vector3(0, 0.33f, 0), new Vector3(0.04f, 0.04f, 0.015f), "eye");
+            needle.localScale = Vector3.one * 1.8f;
+            needle.gameObject.SetActive(false);
+            thread = new GameObject("Thread").AddComponent<LineRenderer>();
+            thread.transform.SetParent(world, false);
+            thread.sharedMaterial = Look.Unlit(GameData.Hex("#e6d6b4"));
+            thread.widthMultiplier = 0.008f;
+            thread.positionCount = 8;
+            thread.enabled = false;
+        }
+
+        // Moves the needle in and out along the seams of mannequin i; called every frame while stitching.
+        void AnimateStitch(int i, float dt)
+        {
+            if (i >= mannequins.Count) return;
+            var root = mannequins[i];
+            stitchAnim += dt;
+            float t = stitchAnim * 1.6f;                      // seams per second
+            var seam = Seams[Mathf.FloorToInt(t) % Seams.Length];
+            float f = t - Mathf.Floor(t);
+            var along = Vector3.Lerp(seam[0], seam[1], f);
+            float dip = Mathf.Max(0, Mathf.Sin(f * Mathf.PI * 8)); // four stitches per seam
+            var local = along + new Vector3(0, 0.03f * dip, 0.08f + 0.12f * dip);
+            var worldPos = root.TransformPoint(local);
+            var into = (root.TransformPoint(along + new Vector3(0, 0, -0.2f)) - worldPos).normalized + Vector3.down * 0.4f;
+            needle.gameObject.SetActive(true);
+            needle.position = worldPos;
+            needle.rotation = Quaternion.FromToRotation(Vector3.down, into.normalized);
+            // the thread trails from the needle's eye back to where the seam started, sagging a little
+            var eye = needle.TransformPoint(new Vector3(0, 0.33f, 0));
+            var start = root.TransformPoint(seam[0]);
+            for (int k = 0; k < thread.positionCount; k++)
+            {
+                float u = k / (float)(thread.positionCount - 1);
+                var pt = Vector3.Lerp(start, eye, u); pt.y -= Mathf.Sin(u * Mathf.PI) * 0.06f;
+                thread.SetPosition(k, pt);
+            }
+            thread.enabled = true;
+            // the body twitches with every stitch
+            root.localRotation = Quaternion.Euler(0, 180, Mathf.Sin(stitchAnim * 40) * 0.86f * dip);
+            // a stitch sound each time the needle goes in
+            int n = Mathf.FloorToInt(t * 4);
+            if (n != stitchSoundAt) { stitchSoundAt = n; Sfx.Play("stitch" + UnityEngine.Random.Range(0, 3)); }
+            stitchingBench = i;
+        }
+
+        void HideNeedle()
+        {
+            if (!needle || !needle.gameObject.activeSelf) return;
+            needle.gameObject.SetActive(false);
+            thread.enabled = false;
+            if (stitchingBench >= 0 && stitchingBench < mannequins.Count) mannequins[stitchingBench].localRotation = Quaternion.Euler(0, 180, 0);
+            stitchingBench = -1;
+        }
+
+        Vector3 AltarFront(float dist) => AltarPos + altar.localRotation * new Vector3(0, 0, -dist);
+
+        void RebuildAltar()
+        {
+            var parts = Game.State.altar;
+            for (int i = 0; i < altarSpots.Count; i++)
+            {
+                var (spot, rune) = altarSpots[i];
+                Look.Clear(spot);
+                var p = i < parts.Count ? parts[i] : null;
+                rune.sharedMaterial = Look.Unlit(GameData.Hex(p != null ? "#ff5040" : "#802020"));
+                if (p == null) continue;
+                var m = Look.PartMesh(p.type, p.seed, p.element, false, p.size);
+                m.SetParent(spot, false);
+                m.localScale = Vector3.one * Look.SizeScale(p.size) * 0.7f;
+                if (!IsHeadBit(p.type)) m.localRotation = Quaternion.Euler(0, 0, 90);
+            }
+        }
+
+        // Lay carried parts on the altar (two at most).
+        void OfferParts()
+        {
+            var alt = Game.State.altar;
+            if (alt.Count >= 2) { hooks.Toast("The altar already holds two parts. Free your hands and press E to sacrifice them."); Sfx.Play("wrong"); return; }
+            while (alt.Count < 2 && Carry.Count > 0) { alt.Add(Carry[0]); Carry.RemoveAt(0); }
+            RebuildHand(); RebuildAltar(); Sfx.Play("deposit");
+            hooks.Toast(alt.Count < 2 ? "The altar wants one more body part." : "Two parts lie on the altar. Press E with empty hands to sacrifice them.");
+        }
+
+        // Two parts go in, one random part comes out.
+        void Sacrifice()
+        {
+            var s = Game.State;
+            var a = s.altar[0]; var b = s.altar[1];
+            s.altar.Clear();
+            float avg = (a.size + b.size) / 2f;
+            int size = Mathf.Clamp(Mathf.RoundToInt(avg + R.Pick(new[] { -1, 0, 0, 1, 1 })), 1, 5);
+            var p = MakePart(false);
+            p.size = size;
+            var pos = AltarFront(1.6f);
+            p.x = pos.x + R.Range(-0.4f, 0.4f); p.z = pos.z + R.Range(-0.2f, 0.2f);
+            s.groundParts.Add(p);
+            AddPartObj(p, true);
+            RebuildAltar();
+            altarPulse = 1;
+            Sfx.Play("sacrifice");
+            string el = p.element != Element.None ? GameData.Elements[p.element].Name + " " : "";
+            hooks.Toast($"The altar accepts the offering. Something claws its way out of the ground: {GameData.SizeNames[size]} {el}{GameData.Parts[p.type].Name}.");
+        }
+
+        void PullFromAltar()
+        {
+            var s = Game.State;
+            if (s.altar.Count == 0) return;
+            foreach (var p in s.altar)
+            {
+                var pos = AltarFront(1.5f);
+                p.x = pos.x + R.Range(-0.8f, 0.8f); p.z = pos.z + R.Range(-0.3f, 0.3f); p.rot = R.Range(0, 6.28f);
+                s.groundParts.Add(p); AddPartObj(p);
+            }
+            s.altar.Clear();
+            RebuildAltar(); Sfx.Play("drop");
+            hooks.Toast("You took the parts back off the altar.");
         }
 
         // ---------- day lifecycle ----------
@@ -178,17 +372,20 @@ namespace EinsteinFrank
             partObjs.Clear();
             var s = Game.State;
             foreach (var p in s.groundParts) { p.x = Mathf.Clamp(p.x, -Bounds + 1, Bounds - 1); p.z = Mathf.Clamp(p.z, -Bounds + 1, Bounds - 1); }
-            // Fresh random pieces surface in the graveyard every dawn.
+            foreach (var p in s.groundParts) AddPartObj(p);
+            // Fresh random pieces surface in the graveyard every new day, and you can watch them climb out.
             if (s.scatteredDay != s.day)
             {
                 s.scatteredDay = s.day;
-                int n = s.day == 1 ? 12 : 8;
-                for (int i = 0; i < n; i++) s.groundParts.Add(MakePart());
+                int n = s.day == 1 ? 12 : 8 + Mathf.Min(6, s.day / 3);
+                for (int i = 0; i < n; i++) { var p = MakePart(); s.groundParts.Add(p); AddPartObj(p, true); }
+                if (s.day > 1) hooks.Toast($"Day {s.day}: {n} fresh body parts surfaced in the graveyard overnight.");
             }
-            foreach (var p in s.incomingParts) { PlaceNear(p); s.groundParts.Add(p); }
+            foreach (var p in s.incomingParts) { PlaceNear(p); s.groundParts.Add(p); AddPartObj(p, true); }
             s.incomingParts.Clear();
-            EnsureFullSet();
-            foreach (var p in s.groundParts) AddPartObj(p);
+            foreach (var p in EnsureFullSet()) AddPartObj(p, true);
+            RebuildAltar();
+            HideNeedle();
             BuildBenches();
             RebuildLineup();
             RebuildRats();
@@ -449,7 +646,7 @@ namespace EinsteinFrank
         }
 
         // ---------- interaction ----------
-        enum TargetKind { None, Bench, Part, Rat }
+        enum TargetKind { None, Bench, Part, Rat, Altar }
         struct Target { public TargetKind kind; public int bench; public PartObj part; public RatData rat; }
 
         Target LookTarget()
@@ -469,6 +666,7 @@ namespace EinsteinFrank
             for (int i = 0; i < Game.BenchCount; i++) { var bp = BenchPos(i); Consider(new Target { kind = TargetKind.Bench, bench = i }, new Vector3(bp.x, 1.2f, bp.z), 3.4f, 0.8f); }
             foreach (var o in partObjs.Values) if (!o.rise) Consider(new Target { kind = TargetKind.Part, part = o }, o.t.position, Reach, 0.9f);
             foreach (var r in rats) Consider(new Target { kind = TargetKind.Rat, rat = r }, new Vector3(r.obj.position.x, 0.25f, r.obj.position.z), Reach, 0.92f);
+            Consider(new Target { kind = TargetKind.Altar }, new Vector3(AltarPos.x, 1.1f, AltarPos.z), 3.4f, 0.8f);
             return best;
         }
 
@@ -479,6 +677,14 @@ namespace EinsteinFrank
             {
                 case TargetKind.Part: PickUp(t.part.p); break;
                 case TargetKind.Rat: PetRat(t.rat); break;
+                case TargetKind.Altar:
+                {
+                    int n = Game.State.altar.Count;
+                    if (Carry.Count > 0) OfferParts();
+                    else if (n >= 2) Sacrifice();
+                    else hooks.Toast(n > 0 ? "The altar wants one more body part." : "Lay two body parts on the altar to sacrifice them for a new random one.");
+                    break;
+                }
                 case TargetKind.Bench:
                     if (Carry.Count > 0) Deposit(t.bench);
                     else if (!BenchFull(t.bench)) hooks.Toast("The mannequin is waiting for body parts.");
@@ -571,6 +777,7 @@ namespace EinsteinFrank
         void ClearBench()
         {
             var t = LookTarget();
+            if (t.kind == TargetKind.Altar) { PullFromAltar(); return; }
             if (t.kind != TargetKind.Bench) return;
             int i = t.bench;
             var b = Game.State.benches[i]; var bp0 = BenchPos(i);
@@ -666,9 +873,10 @@ namespace EinsteinFrank
                 if (eHeld && !stitchLatch && target.kind == TargetKind.Bench && BenchFull(target.bench) && Carry.Count == 0)
                 {
                     StitchProgress += dt / Game.StitchTime;
-                    if (StitchProgress >= 1) { stitchLatch = true; CompleteStitch(target.bench); }
+                    AnimateStitch(target.bench, dt);
+                    if (StitchProgress >= 1) { stitchLatch = true; HideNeedle(); CompleteStitch(target.bench); }
                 }
-                else StitchProgress = Mathf.Max(0, StitchProgress - dt);
+                else { StitchProgress = Mathf.Max(0, StitchProgress - dt); HideNeedle(); }
                 Tip = TipFor(target);
                 if (TimeLeft <= 0) { TimeLeft = 0; hooks.OnDayEnd(); }
             }
@@ -695,6 +903,16 @@ namespace EinsteinFrank
             sky = Color.Lerp(sky, GameData.Hex("#40203a"), (1 - f) * 0.4f);
             cam.backgroundColor = sky; RenderSettings.fogColor = sky;
             lantern.intensity = 2 + Mathf.Sin(t * 9) * 0.19f + R.Value * 0.12f;
+            // altar candles flicker; a sacrifice makes it flare up
+            altarPulse = Mathf.Max(0, altarPulse - dt * 0.8f);
+            altarLight.intensity = 1.5f + Mathf.Sin(t * 7) * 0.2f + R.Value * 0.15f + altarPulse * 10;
+            for (int i = 0; i < altarFlames.Count; i++) { var sc = altarFlames[i].localScale; sc.y = 0.1f * (0.8f + 0.4f * Mathf.Abs(Mathf.Sin(t * 11 + i * 2))); altarFlames[i].localScale = sc; }
+            for (int i = 0; i < altarSpots.Count; i++)
+            {
+                var sp = altarSpots[i].spot;
+                sp.localPosition = new Vector3(sp.localPosition.x, 1.14f + Mathf.Sin(t * 2 + i) * 0.02f, 0);
+                sp.localRotation = Quaternion.Euler(0, t * 17, 0);
+            }
             hand.localPosition = new Vector3(0.35f, -0.32f + Mathf.Sin(t * 2) * 0.01f, 0.6f);
         }
 
@@ -723,6 +941,11 @@ namespace EinsteinFrank
                     if (1.9f - Mathf.Abs(bx) < 1.1f - Mathf.Abs(bz)) p.x = bc.x + (bx >= 0 ? 1 : -1) * 1.9f;
                     else p.z = bc.z + (bz >= 0 ? 1 : -1) * 1.1f;
                 }
+            }
+            {
+                // altar collision (circle)
+                float ax = p.x - AltarPos.x, az = p.z - AltarPos.z, ad = Mathf.Sqrt(ax * ax + az * az);
+                if (ad < 1.4f && ad > 0) { p.x = AltarPos.x + ax / ad * 1.4f; p.z = AltarPos.z + az / ad * 1.4f; }
             }
             foreach (var t in tombs)
             {
@@ -753,6 +976,7 @@ namespace EinsteinFrank
                         {
                             if (claimed.Contains(p.id) || !partObjs.ContainsKey(p.id)) continue;
                             if (Mathf.Abs(p.x) < Game.BenchCount * 2.4f + 2 && Mathf.Abs(p.z - BenchZ) < 5) continue;
+                            if (new Vector2(p.x - AltarPos.x, p.z - AltarPos.z).magnitude < 3) continue; // leave the altar's gifts alone
                             float d = new Vector2(p.x - o.position.x, p.z - o.position.z).magnitude;
                             if (AnyBenchFits(p)) d *= 0.4f;
                             if (d < bestD) { bestD = d; best = p; }
@@ -861,6 +1085,14 @@ namespace EinsteinFrank
                     return $"[E] Pick up {el}{GameData.Parts[p.type].Name}, {sz}{(full ? "  (every mannequin has this slot filled)" : "")}";
                 }
                 case TargetKind.Rat: return "[E] Pet the rat";
+                case TargetKind.Altar:
+                {
+                    int n = Game.State.altar.Count;
+                    if (Carry.Count > 0 && n < 2) return $"[E] Lay {(Mathf.Min(2 - n, Carry.Count) > 1 ? "two parts" : "a part")} on the altar ({n}/2)";
+                    if (n >= 2 && Carry.Count == 0) return "[E] Sacrifice both parts for a random new one   [R] Take them back";
+                    if (n >= 2) return "The altar is full. Free your hands, then press E to sacrifice   [R] Take them back";
+                    return $"Sacrifice altar ({n}/2): bring two body parts{(n > 0 ? "   [R] Take it back" : "")}";
+                }
                 case TargetKind.Bench:
                 {
                     var bb = Game.State.benches[target.bench];
