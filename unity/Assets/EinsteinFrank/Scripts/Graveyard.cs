@@ -247,12 +247,16 @@ namespace EinsteinFrank
                 if (n > bestCount) { bestCount = n; best = s.benches[i]; }
             }
             if (best == null) return added;
-            var available = new HashSet<Slot>(s.groundParts.Select(p => p.type));
-            foreach (var p in Carry) available.Add(p.type);
-            foreach (var r in rats) { if (r.part != null) available.Add(r.part.type); }
+            // Count loose parts by kind; a left arm can fill a right arm spot, so arms and legs pool by pair.
+            var loose = s.groundParts.Select(p => p.type).Concat(Carry.Select(p => p.type))
+                .Concat(rats.Where(r => r.part != null).Select(r => r.part.type)).ToList();
+            Slot Kind(Slot sl) => sl == Slot.ArmR ? Slot.ArmL : sl == Slot.LegR ? Slot.LegL : sl;
+            var have = loose.GroupBy(Kind).ToDictionary(g => g.Key, g => g.Count());
             foreach (var sl in GameData.Slots)
             {
-                if (best.Has(sl) || available.Contains(sl)) continue;
+                if (best.Has(sl)) continue;
+                var kind = Kind(sl);
+                if (have.TryGetValue(kind, out int n) && n > 0) { have[kind] = n - 1; continue; }
                 int size = best.size > 0 ? best.size : UnityEngine.Random.Range(1, 4);
                 var p = Game.NewPart(sl, size);
                 PlaceNear(p);
@@ -515,6 +519,13 @@ namespace EinsteinFrank
         {
             if (p.type == Slot.Brain) return b.Has(Slot.Brain) ? "This mannequin already has a brain." : null;
             // A zombie gets at most 2 arms, 2 legs and one of every other part.
+            // An arm or leg can take the other side's spot (two left arms...), see SlotFor.
+            var opp = GameData.Opposite(p.type);
+            if (opp.HasValue)
+            {
+                if (!b.Has(p.type) || !b.Has(opp.Value)) return null;
+                return $"This mannequin already has two {(p.type == Slot.ArmL || p.type == Slot.ArmR ? "arms" : "legs")}.";
+            }
             if (b.Has(p.type)) return $"This mannequin already has {Article(p.type)}{GameData.Parts[p.type].Name.ToLower()}.";
             return null;
         }
@@ -530,19 +541,23 @@ namespace EinsteinFrank
         void Deposit(int i)
         {
             var b = Game.State.benches[i];
-            int placed = 0; string reason = null;
+            int placed = 0; string reason = null, wrongMsg = null;
             var keep = new List<Part>();
             foreach (var p in Carry)
             {
                 var r = FitReason(p, b);
                 if (r != null) { keep.Add(p); reason = r; continue; }
                 if (p.type == Slot.Torso || (b.size == 0 && p.type != Slot.Brain)) b.size = p.size;
-                b.parts[(int)p.type] = new BenchPart { size = p.size, element = p.element, seed = p.seed };
+                var slot = b.Has(p.type) ? GameData.Opposite(p.type).Value : p.type;
+                bool wrong = slot != p.type;
+                b.parts[(int)slot] = new BenchPart { size = p.size, element = p.element, seed = p.seed, wrongSide = wrong };
+                if (wrong) wrongMsg = $"Two {GameData.Parts[p.type].Name.ToLower()}s? It will be clumsy and weaker, but it can still fight.";
                 placed++;
             }
             Carry.Clear(); Carry.AddRange(keep);
             RebuildHand();
             if (placed > 0) { RebuildMannequins(); Sfx.Play("deposit"); }
+            if (wrongMsg != null) hooks.Toast(wrongMsg);
             if (reason != null) { hooks.Toast(reason); if (placed == 0) Sfx.Play("wrong"); }
             if (BenchFull(i) && placed > 0)
             {
@@ -564,7 +579,7 @@ namespace EinsteinFrank
             {
                 var bp = b.parts[k];
                 if (bp.size == 0) continue;
-                var p = new Part { id = Game.State.nextPartId++, type = GameData.BaseType((Slot)k), size = bp.size, element = bp.element, seed = bp.seed, x = bp0.x + R.Range(-1.5f, 1.5f), z = bp0.z - R.Range(1.3f, 2.6f), rot = R.Range(0, 6.28f) };
+                var p = new Part { id = Game.State.nextPartId++, type = GameData.PartTypeOf((Slot)k, bp.wrongSide), size = bp.size, element = bp.element, seed = bp.seed, x = bp0.x + R.Range(-1.5f, 1.5f), z = bp0.z - R.Range(1.3f, 2.6f), rot = R.Range(0, 6.28f) };
                 Game.State.groundParts.Add(p); AddPartObj(p);
             }
             Game.State.benches[i] = new Bench();

@@ -355,7 +355,7 @@ namespace EinsteinFrank
         void Dismantle(Zombie z)
         {
             var s = Game.State;
-            foreach (var sl in z.BodySlots()) s.incomingParts.Add(Game.NewPart(GameData.BaseType(sl), z.P(sl).size, z.P(sl).element));
+            foreach (var sl in z.BodySlots()) s.incomingParts.Add(Game.NewPart(ZombieLogic.LooseType(z, sl), z.P(sl).size, z.P(sl).element));
             if (z.HasBrain) s.incomingParts.Add(Game.NewPart(Slot.Brain, z.brain.size));
             s.zombies.Remove(z);
             gy.RebuildLineup();

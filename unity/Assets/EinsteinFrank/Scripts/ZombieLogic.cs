@@ -35,13 +35,13 @@ namespace EinsteinFrank
         }
 
         // Mismatched sizes make a clumsy, weaker zombie. Quality scales every stat.
-        public static float QualityOf(int[] sizes)
+        public static float QualityOf(int[] sizes, int wrongSides = 0)
         {
             int t = sizes[(int)Slot.Torso];
             float diff = 0; int extras = 0;
             foreach (var k in GameData.Slots) diff += Mathf.Abs(sizes[(int)k] - t);
             foreach (var k in GameData.ExtraSlots) if (sizes[(int)k] > 0) { diff += Mathf.Abs(sizes[(int)k] - t); extras++; }
-            return Mathf.Max(0.35f, 1 - Game.MismatchPenalty * diff - 0.15f * extras);
+            return Mathf.Max(0.35f, 1 - Game.MismatchPenalty * diff - 0.15f * extras - GameData.WrongSidePenalty * wrongSides);
         }
 
         public static float BenchQuality(Bench b)
@@ -50,7 +50,7 @@ namespace EinsteinFrank
             var sizes = new int[GameData.SlotCount];
             foreach (var k in GameData.Slots) sizes[(int)k] = b.Has(k) ? b.Get(k).size : b.size;
             foreach (var k in GameData.ExtraSlots) if (b.Has(k)) sizes[(int)k] = b.Get(k).size;
-            return QualityOf(sizes);
+            return QualityOf(sizes, b.parts.Count(p => p.size > 0 && p.wrongSide));
         }
 
         public static Zombie Create(Bench b, string name, string cls)
@@ -62,7 +62,7 @@ namespace EinsteinFrank
                 parts[i] = new ZPart();
                 if ((Slot)i == Slot.Brain) continue;
                 var p = b.parts[i];
-                if (p.size > 0) { parts[i] = new ZPart { size = p.size, element = p.element, level = 0 }; sizes[i] = p.size; }
+                if (p.size > 0) { parts[i] = new ZPart { size = p.size, element = p.element, level = 0, wrongSide = p.wrongSide }; sizes[i] = p.size; }
             }
             var brain = b.Has(Slot.Brain) ? new ZPart { size = b.Get(Slot.Brain).size } : new ZPart();
             var z = new Zombie
@@ -73,7 +73,7 @@ namespace EinsteinFrank
                 parts = parts,
                 brain = brain,
                 mutations = DetectMutations(sizes),
-                quality = QualityOf(sizes),
+                quality = QualityOf(sizes, parts.Count(p => p.size > 0 && p.wrongSide)),
                 passives = new List<string> { R.Pick(GameData.Passives).Id },
                 level = 1,
                 born = Game.State.day,
@@ -116,6 +116,12 @@ namespace EinsteinFrank
             foreach (var k in new[] { Slot.ArmL2, Slot.ArmR2 }) if (z.Has(k)) { atk += 1.0f * p(k); extras++; }
             foreach (var k in new[] { Slot.LegL2, Slot.LegR2 }) if (z.Has(k)) { hp += 1.6f * p(k); extras++; }
             speed *= Mathf.Pow(0.92f, extras);
+            // Two arms or two legs from the same side: clumsy, but they still fight.
+            int wrongArms = 0, wrongLegs = 0;
+            foreach (var k in new[] { Slot.ArmL, Slot.ArmR }) if (z.Has(k) && z.P(k).wrongSide) wrongArms++;
+            foreach (var k in new[] { Slot.LegL, Slot.LegR }) if (z.Has(k) && z.P(k).wrongSide) wrongLegs++;
+            atk *= Mathf.Pow(0.9f, wrongArms);
+            speed *= Mathf.Pow(0.85f, wrongLegs);
             float crit = 0.03f * p(Slot.Eyes);
             float dodge = 0.015f * p(Slot.Ears);
             float defense = 0;
@@ -155,6 +161,8 @@ namespace EinsteinFrank
                 if (z.Has(k) && z.P(k).element != Element.None) s.elements.Add(new ElementHit { type = z.P(k).element, power = p(k) });
             return s;
         }
+
+        public static Slot LooseType(Zombie z, Slot s) => GameData.PartTypeOf(s, z.P(s).wrongSide);
 
         public static double PartUpgradeCost(Zombie z, Slot slot)
         {

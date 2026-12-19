@@ -27,6 +27,7 @@ namespace EinsteinFrank
         public int size;
         public Element element;
         public int seed;
+        public bool wrongSide; // e.g. a left arm stitched where the right arm goes
     }
 
     [Serializable]
@@ -62,6 +63,7 @@ namespace EinsteinFrank
         public int size;
         public Element element;
         public int level;
+        public bool wrongSide;
     }
 
     [Serializable]

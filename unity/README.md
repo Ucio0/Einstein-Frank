@@ -47,7 +47,7 @@ The whole game is built from code on purpose, so the project has no scenes, pref
 - The stitch screen says the passive is "rolled at birth" (the web version says "pending"). It is still random.
 - Renaming a zombie in the lab uses an inline text box instead of a browser prompt.
 - The ground is flat instead of slightly bumpy.
-- A zombie is capped at 2 arms, 2 legs and one head, torso, pair of ears, pair of eyes, mouth and brain (no extra limbs).
+- A zombie is capped at 2 arms, 2 legs and one head, torso, pair of ears, pair of eyes, mouth and brain. The two arms (or legs) can be from the same side, such as two left arms. Each limb on the wrong side costs 12% quality, and wrong-side arms hit 10% softer and wrong-side legs walk 15% slower, but the zombie still fights.
 - The graveyard always holds at least one part for every slot the most finished mannequin still needs, so one full zombie can always be built.
 
 ## Natural next steps

@@ -359,8 +359,10 @@ namespace EinsteinFrank
             Label("IT'S ALIVE!", sH2);
             var slots = GameData.Slots.Concat(GameData.ExtraSlots.Where(k => b.Has(k)));
             Label(string.Join(" \u2022 ", slots.Select(sl =>
-                $"{GameData.Parts[sl].Name}: {C(GameData.SizeHex[b.Get(sl).size], GameData.SizeNames[b.Get(sl).size])}{(b.Get(sl).element != Element.None ? " (" + GameData.Elements[b.Get(sl).element].Name + ")" : "")}")), sSmall);
-            Label($"Quality: <b>{Mathf.RoundToInt(z.quality * 100)}%</b>{(z.quality < 0.995f ? " (mismatched sizes)" : "")}");
+                $"{GameData.Parts[sl].Name}: {C(GameData.SizeHex[b.Get(sl).size], GameData.SizeNames[b.Get(sl).size])}{(b.Get(sl).element != Element.None ? " (" + GameData.Elements[b.Get(sl).element].Name + ")" : "")}{(b.Get(sl).wrongSide ? C(WarnHex, " (wrong side)") : "")}")), sSmall);
+            int wrongSides = b.parts.Count(p => p.size > 0 && p.wrongSide);
+            Label($"Quality: <b>{Mathf.RoundToInt(z.quality * 100)}%</b>{(z.quality < 0.995f ? (wrongSides > 0 ? " (mismatched sizes or same-side limbs)" : " (mismatched sizes)") : "")}");
+            if (wrongSides > 0) Label(C(WarnHex, $"{wrongSides} limb{(wrongSides > 1 ? "s" : "")} on the wrong side: clumsier and weaker, but it can still fight."), sSmall);
             if (z.mutations.Count > 0)
                 Label("Mutations: " + string.Join(", ", z.mutations.Select(m => C(MutHex, GameData.Mutation(m).Name) + C("#aaaaaa", " (" + GameData.Mutation(m).Desc + ")"))));
             if (b.Has(Slot.Brain)) Label(C(WarnHex, $"It has a brain (size {b.Get(Slot.Brain).size}). It will think for itself, and may refuse orders."));
@@ -546,7 +548,7 @@ namespace EinsteinFrank
                     var p = sl == Slot.Brain ? z.brain : z.P(sl);
                     double cost = ZombieLogic.PartUpgradeCost(z, sl);
                     GUILayout.BeginHorizontal();
-                    Label($"{GameData.Parts[sl].Name}: {C(GameData.SizeHex[Mathf.Clamp(p.size, 1, 5)], GameData.SizeNames[Mathf.Clamp(p.size, 1, 5)])} +{p.level}", sSmall);
+                    Label($"{GameData.Parts[sl].Name}: {C(GameData.SizeHex[Mathf.Clamp(p.size, 1, 5)], GameData.SizeNames[Mathf.Clamp(p.size, 1, 5)])} +{p.level}{(p.wrongSide ? C(WarnHex, " (wrong side)") : "")}", sSmall);
                     GUILayout.FlexibleSpace();
                     if (Btn(p.level >= 5 ? "Max" : $"{Game.Fmt(cost)}g", sBtn, p.level < 5 && s.gold >= cost, GUILayout.Width(90))) { var slot = sl; Do(() => UpgradePart(z, slot)); }
                     GUILayout.EndHorizontal();

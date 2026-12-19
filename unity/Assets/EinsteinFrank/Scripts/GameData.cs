@@ -79,6 +79,29 @@ namespace EinsteinFrank
 
         public static bool IsExtra(Slot s) => s >= Slot.ArmL2;
 
+        // The limb slot on the other side of the body, or null for non-limbs.
+        public static Slot? Opposite(Slot s)
+        {
+            switch (s)
+            {
+                case Slot.ArmL: return Slot.ArmR;
+                case Slot.ArmR: return Slot.ArmL;
+                case Slot.LegL: return Slot.LegR;
+                case Slot.LegR: return Slot.LegL;
+                default: return null;
+            }
+        }
+
+        // What kind of loose part a filled slot turns back into (a left arm stitched on the right is still a left arm).
+        public static Slot PartTypeOf(Slot slot, bool wrongSide)
+        {
+            var b = BaseType(slot);
+            return wrongSide && Opposite(b).HasValue ? Opposite(b).Value : b;
+        }
+
+        // Quality lost for each limb stitched on the wrong side (two left arms, two right legs...).
+        public const float WrongSidePenalty = 0.12f;
+
         public static readonly Dictionary<Slot, PartInfo> Parts = new Dictionary<Slot, PartInfo>
         {
             { Slot.Head, new PartInfo("Head", "head") },
