@@ -240,7 +240,17 @@ namespace EinsteinFrank
 
             // mannequins
             int n = Game.BenchCount;
-            GUILayout.BeginArea(new Rect(16, 60, 260, 46 + n * 22 + 40), sHud);
+            // Parts still needed per mannequin, shown only once building has started.
+            var missing = new string[n];
+            float mh = 0;
+            for (int i = 0; i < n; i++)
+            {
+                var need = GameData.Slots.Where(sl => !s.benches[i].Has(sl)).ToList();
+                if (need.Count == 0 || need.Count == 9) continue;
+                missing[i] = C(WarnHex, "Needs: " + string.Join(", ", need.Select(sl => GameData.Parts[sl].Name)));
+                mh += sSmall.CalcHeight(new GUIContent(missing[i]), 260 - 28);
+            }
+            GUILayout.BeginArea(new Rect(16, 60, 260, 46 + n * 22 + mh + 40), sHud);
             for (int i = 0; i < n; i++)
             {
                 var b = s.benches[i];
@@ -253,6 +263,7 @@ namespace EinsteinFrank
                 GUILayout.FlexibleSpace();
                 Label(C(col, right), new GUIStyle(sLabel) { alignment = TextAnchor.UpperRight, wordWrap = false });
                 GUILayout.EndHorizontal();
+                if (missing[i] != null) Label(missing[i], sSmall);
             }
             Label("Any part fits. Mismatched sizes only lower quality.", sSmall);
             GUILayout.EndArea();
