@@ -333,6 +333,10 @@ namespace EinsteinFrank
             int size = Mathf.Clamp(Mathf.RoundToInt(avg + R.Pick(new[] { -1, 0, 0, 1, 1 })), 1, 5);
             var p = MakePart(false);
             p.size = size;
+            // Rarity fuses: the better of the two offerings, with a 35% chance to climb one step higher.
+            int rarity = Mathf.Min(4, Mathf.Max(Mathf.Max(a.rarity, b.rarity), p.rarity) + (R.Chance(0.35f) ? 1 : 0));
+            if (p.type == Slot.Brain) rarity = 0;
+            if (rarity != p.rarity) { p.rarity = rarity; p.affixes = Game.RollAffixes(rarity); }
             var pos = AltarFront(1.6f);
             p.x = pos.x + R.Range(-0.4f, 0.4f); p.z = pos.z + R.Range(-0.2f, 0.2f);
             s.groundParts.Add(p);
@@ -341,7 +345,8 @@ namespace EinsteinFrank
             altarPulse = 1;
             Sfx.Play("sacrifice");
             string el = p.element != Element.None ? GameData.Elements[p.element].Name + " " : "";
-            hooks.Toast($"The altar accepts the offering. Something claws its way out of the ground: {GameData.SizeNames[size]} {el}{GameData.Parts[p.type].Name}.");
+            string rar = p.rarity > 0 ? $" {GameData.Stars(p.rarity)} {GameData.RarityNames[p.rarity]}" : "";
+            hooks.Toast($"The altar accepts the offering. Something claws its way out of the ground: {GameData.SizeNames[size]} {el}{GameData.Parts[p.type].Name}{rar}.");
         }
 
         void PullFromAltar()
@@ -485,6 +490,16 @@ namespace EinsteinFrank
                 glow.transform.SetParent(g, false);
                 glow.transform.localPosition = new Vector3(0, 0.4f, 0);
                 glow.type = LightType.Point; glow.color = GameData.Elements[p.element].Color; glow.range = 3; glow.intensity = 1.5f;
+            }
+            if (p.rarity >= 2)
+            {
+                // rare parts glow in their rarity color and show their stars
+                var rc = GameData.Hex(GameData.RarityHex[Mathf.Clamp(p.rarity, 0, 4)]);
+                var shine = new GameObject("rarity glow").AddComponent<Light>();
+                shine.transform.SetParent(g, false);
+                shine.transform.localPosition = new Vector3(0, 0.5f, 0);
+                shine.type = LightType.Point; shine.color = rc; shine.range = 2 + p.rarity; shine.intensity = 1 + 0.5f * p.rarity;
+                Look.Label(GameData.Stars(p.rarity), rc, 0.7f, g).transform.localPosition = new Vector3(0, Game.Lvl("lens") > 0 ? 0.9f : 0.6f, 0);
             }
             g.localPosition = new Vector3(p.x, rise ? -0.6f : 0.15f, p.z);
             g.localRotation = Quaternion.Euler(0, p.rot * Mathf.Rad2Deg, 0);
@@ -756,7 +771,7 @@ namespace EinsteinFrank
                 if (p.type == Slot.Torso || (b.size == 0 && p.type != Slot.Brain)) b.size = p.size;
                 var slot = b.Has(p.type) ? GameData.Opposite(p.type).Value : p.type;
                 bool wrong = slot != p.type;
-                b.parts[(int)slot] = new BenchPart { size = p.size, element = p.element, seed = p.seed, wrongSide = wrong };
+                b.parts[(int)slot] = new BenchPart { size = p.size, element = p.element, seed = p.seed, wrongSide = wrong, rarity = p.rarity, affixes = new List<string>(p.affixes ?? new List<string>()) };
                 if (wrong) wrongMsg = $"Two {GameData.Parts[p.type].Name.ToLower()}s? It will be clumsy and weaker, but it can still fight.";
                 placed++;
             }
@@ -786,7 +801,7 @@ namespace EinsteinFrank
             {
                 var bp = b.parts[k];
                 if (bp.size == 0) continue;
-                var p = new Part { id = Game.State.nextPartId++, type = GameData.PartTypeOf((Slot)k, bp.wrongSide), size = bp.size, element = bp.element, seed = bp.seed, x = bp0.x + R.Range(-1.5f, 1.5f), z = bp0.z - R.Range(1.3f, 2.6f), rot = R.Range(0, 6.28f) };
+                var p = new Part { id = Game.State.nextPartId++, type = GameData.PartTypeOf((Slot)k, bp.wrongSide), size = bp.size, element = bp.element, seed = bp.seed, rarity = bp.rarity, affixes = new List<string>(bp.affixes ?? new List<string>()), x = bp0.x + R.Range(-1.5f, 1.5f), z = bp0.z - R.Range(1.3f, 2.6f), rot = R.Range(0, 6.28f) };
                 Game.State.groundParts.Add(p); AddPartObj(p);
             }
             Game.State.benches[i] = new Bench();
@@ -1082,7 +1097,8 @@ namespace EinsteinFrank
                     string sz = Game.Lvl("lens") > 0 ? $"{GameData.SizeNames[p.size]} ({p.size})" : "size unknown";
                     string el = p.element != Element.None ? GameData.Elements[p.element].Name + " " : "";
                     bool full = !AnyBenchFits(p);
-                    return $"[E] Pick up {el}{GameData.Parts[p.type].Name}, {sz}{(full ? "  (every mannequin has this slot filled)" : "")}";
+                    string rar = p.rarity > 0 ? "  " + Game.RarityTag(p.rarity, p.affixes) : "";
+                    return $"[E] Pick up {el}{GameData.Parts[p.type].Name}, {sz}{rar}{(full ? "  (every mannequin has this slot filled)" : "")}";
                 }
                 case TargetKind.Rat: return "[E] Pet the rat";
                 case TargetKind.Altar:

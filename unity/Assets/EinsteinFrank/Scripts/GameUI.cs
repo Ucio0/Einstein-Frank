@@ -259,14 +259,15 @@ namespace EinsteinFrank
 
             // carried parts
             var carry = gy.Carry;
-            float ch = 46 + carry.Count * 21;
-            GUILayout.BeginArea(new Rect(VW - 280, VH - 20 - ch, 260, ch), sHud);
+            float ch = 46 + carry.Count * 21 + carry.Count(p => p.rarity > 0) * 18;
+            GUILayout.BeginArea(new Rect(VW - 340, VH - 20 - ch, 320, ch), sHud);
             Label($"<b>Carrying {carry.Count}/{Game.CarryCapacity}</b>");
             foreach (var p in carry)
             {
                 string el = p.element != Element.None ? GameData.Elements[p.element].Name + " " : "";
                 string sz = Game.Lvl("lens") > 0 ? $" ({GameData.SizeNames[p.size]} {p.size})" : "";
                 Label($"{el}{C(GameData.SizeHex[p.size], GameData.Parts[p.type].Name)}{sz}", sSmall);
+                if (p.rarity > 0) Label("   " + Game.RarityTag(p.rarity, p.affixes), sSmall);
             }
             GUILayout.EndArea();
 
@@ -359,7 +360,10 @@ namespace EinsteinFrank
             Label("IT'S ALIVE!", sH2);
             var slots = GameData.Slots.Concat(GameData.ExtraSlots.Where(k => b.Has(k)));
             Label(string.Join(" \u2022 ", slots.Select(sl =>
-                $"{GameData.Parts[sl].Name}: {C(GameData.SizeHex[b.Get(sl).size], GameData.SizeNames[b.Get(sl).size])}{(b.Get(sl).element != Element.None ? " (" + GameData.Elements[b.Get(sl).element].Name + ")" : "")}{(b.Get(sl).wrongSide ? C(WarnHex, " (wrong side)") : "")}")), sSmall);
+                $"{GameData.Parts[sl].Name}: {C(GameData.SizeHex[b.Get(sl).size], GameData.SizeNames[b.Get(sl).size])}{(b.Get(sl).element != Element.None ? " (" + GameData.Elements[b.Get(sl).element].Name + ")" : "")}{(b.Get(sl).wrongSide ? C(WarnHex, " (wrong side)") : "")}{(b.Get(sl).rarity > 0 ? " " + C(GameData.RarityHex[b.Get(sl).rarity], GameData.Stars(b.Get(sl).rarity)) : "")}")), sSmall);
+            var affixes = slots.SelectMany(sl => b.Get(sl).affixes ?? new List<string>()).GroupBy(a => a).ToList();
+            if (affixes.Count > 0)
+                Label("Affixes: " + string.Join(", ", affixes.Select(g => C("#ffd34d", GameData.Affix(g.Key).Name + (g.Count() > 1 ? " x" + g.Count() : "")) + C("#aaaaaa", " (" + GameData.Affix(g.Key).Desc + ")"))), sSmall);
             int wrongSides = b.parts.Count(p => p.size > 0 && p.wrongSide);
             Label($"Quality: <b>{Mathf.RoundToInt(z.quality * 100)}%</b>{(z.quality < 0.995f ? (wrongSides > 0 ? " (mismatched sizes or same-side limbs)" : " (mismatched sizes)") : "")}");
             if (wrongSides > 0) Label(C(WarnHex, $"{wrongSides} limb{(wrongSides > 1 ? "s" : "")} on the wrong side: clumsier and weaker, but it can still fight."), sSmall);
@@ -548,7 +552,7 @@ namespace EinsteinFrank
                     var p = sl == Slot.Brain ? z.brain : z.P(sl);
                     double cost = ZombieLogic.PartUpgradeCost(z, sl);
                     GUILayout.BeginHorizontal();
-                    Label($"{GameData.Parts[sl].Name}: {C(GameData.SizeHex[Mathf.Clamp(p.size, 1, 5)], GameData.SizeNames[Mathf.Clamp(p.size, 1, 5)])} +{p.level}{(p.wrongSide ? C(WarnHex, " (wrong side)") : "")}", sSmall);
+                    Label($"{GameData.Parts[sl].Name}: {C(GameData.SizeHex[Mathf.Clamp(p.size, 1, 5)], GameData.SizeNames[Mathf.Clamp(p.size, 1, 5)])} +{p.level}{(p.wrongSide ? C(WarnHex, " (wrong side)") : "")}{(p.rarity > 0 ? " " + Game.RarityTag(p.rarity, p.affixes) : "")}", sSmall);
                     GUILayout.FlexibleSpace();
                     if (Btn(p.level >= 5 ? "Max" : $"{Game.Fmt(cost)}g", sBtn, p.level < 5 && s.gold >= cost, GUILayout.Width(90))) { var slot = sl; Do(() => UpgradePart(z, slot)); }
                     GUILayout.EndHorizontal();

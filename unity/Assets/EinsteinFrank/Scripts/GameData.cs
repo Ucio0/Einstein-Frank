@@ -41,6 +41,8 @@ namespace EinsteinFrank
         public string Id, Cat, Name; public int Max; public Func<int, double> Cost; public Func<int, string> Desc;
     }
 
+    public class AffixInfo { public string Id, Name, Desc; }
+
     public static class GameData
     {
         public const float DaySeconds = 60f;
@@ -169,6 +171,27 @@ namespace EinsteinFrank
             new NamedDesc("stubby", "Stubby", "Tiny legs: -25% speed, +20% defense"),
         };
         public static NamedDesc Mutation(string id) => Array.Find(Mutations, p => p.Id == id);
+
+        // ---------- part rarity and affixes ----------
+        // Every rarity level above Common gives the part one random affix. Affixes stack across the whole body.
+        public static readonly string[] RarityNames = { "Common", "Uncommon", "Rare", "Epic", "Legendary" };
+        public static readonly string[] RarityHex = { "#bdbdbd", "#e8e0a0", "#ffd34d", "#ff9a3c", "#ff4df0" };
+        public static string Stars(int rarity) => rarity <= 0 ? "" : new string('\u2605', rarity);
+
+        public static readonly AffixInfo[] Affixes =
+        {
+            new AffixInfo { Id = "sturdy", Name = "Sturdy", Desc = "+8% HP" },
+            new AffixInfo { Id = "vicious", Name = "Vicious", Desc = "+8% attack" },
+            new AffixInfo { Id = "swift", Name = "Swift", Desc = "+6% speed" },
+            new AffixInfo { Id = "keen", Name = "Keen", Desc = "+4% crit chance" },
+            new AffixInfo { Id = "nimble", Name = "Nimble", Desc = "+3% dodge" },
+            new AffixInfo { Id = "plated", Name = "Plated", Desc = "+4% defense" },
+            new AffixInfo { Id = "leeching", Name = "Leeching", Desc = "Heals 4% of the damage it deals" },
+            new AffixInfo { Id = "thorned", Name = "Thorned", Desc = "Reflects 10% of melee damage taken" },
+            new AffixInfo { Id = "gilded", Name = "Gilded", Desc = "+10% gold from its kills" },
+            new AffixInfo { Id = "brutal", Name = "Brutal", Desc = "Crits deal +25% damage" },
+        };
+        public static AffixInfo Affix(string id) => Array.Find(Affixes, a => a.Id == id);
 
         public static readonly HumanInfo[] Humans =
         {

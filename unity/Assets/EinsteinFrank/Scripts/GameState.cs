@@ -2,6 +2,7 @@
 // Saves go to PlayerPrefs as JSON (works on desktop, mobile and WebGL).
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using UnityEngine;
 
 namespace EinsteinFrank
@@ -15,9 +16,11 @@ namespace EinsteinFrank
         public int size;
         public Element element;
         public int seed;
+        public int rarity;                                  // 0 common .. 4 legendary, one affix per level
+        public List<string> affixes = new List<string>();
         public float x, z, rot;
 
-        public Part Clone() => (Part)MemberwiseClone();
+        public Part Clone() { var c = (Part)MemberwiseClone(); c.affixes = new List<string>(affixes ?? new List<string>()); return c; }
     }
 
     // A part placed on a mannequin. size 0 means the slot is empty.
@@ -28,6 +31,8 @@ namespace EinsteinFrank
         public Element element;
         public int seed;
         public bool wrongSide; // e.g. a left arm stitched where the right arm goes
+        public int rarity;
+        public List<string> affixes = new List<string>();
     }
 
     [Serializable]
@@ -52,7 +57,7 @@ namespace EinsteinFrank
         public void Fix()
         {
             if (parts == null || parts.Length != GameData.SlotCount) parts = NewParts();
-            for (int i = 0; i < parts.Length; i++) if (parts[i] == null) parts[i] = new BenchPart();
+            for (int i = 0; i < parts.Length; i++) { if (parts[i] == null) parts[i] = new BenchPart(); parts[i].affixes ??= new List<string>(); }
         }
     }
 
@@ -64,6 +69,8 @@ namespace EinsteinFrank
         public Element element;
         public int level;
         public bool wrongSide;
+        public int rarity;
+        public List<string> affixes = new List<string>();
     }
 
     [Serializable]
@@ -208,6 +215,8 @@ namespace EinsteinFrank
             s.sparkUp ??= new IntMap(); s.up ??= new IntMap(); s.alert ??= new IntMap(); s.stats ??= new Stats();
             s.zombies ??= new List<Zombie>(); s.groundParts ??= new List<Part>(); s.incomingParts ??= new List<Part>();
             s.ratLoot ??= new List<RatLoot>(); s.unlockedAreas ??= new List<string>(); s.altar ??= new List<Part>();
+            foreach (var p in s.groundParts.Concat(s.incomingParts).Concat(s.altar)) p.affixes ??= new List<string>();
+            foreach (var r in s.ratLoot) if (r.part != null) r.part.affixes ??= new List<string>();
             if (!s.unlockedAreas.Contains("farm")) s.unlockedAreas.Add("farm");
             s.benches ??= new List<Bench>();
             while (s.benches.Count < MaxBenches) s.benches.Add(new Bench());
@@ -220,7 +229,7 @@ namespace EinsteinFrank
                     for (int i = 0; i < p.Length; i++) p[i] = z.parts != null && i < z.parts.Length ? z.parts[i] : new ZPart();
                     z.parts = p;
                 }
-                for (int i = 0; i < z.parts.Length; i++) z.parts[i] ??= new ZPart();
+                for (int i = 0; i < z.parts.Length; i++) { z.parts[i] ??= new ZPart(); z.parts[i].affixes ??= new List<string>(); }
                 z.brain ??= new ZPart();
                 z.mutations ??= new List<string>(); z.passives ??= new List<string>();
                 z.name ??= ""; z.cls ??= "brawler";
@@ -297,9 +306,44 @@ namespace EinsteinFrank
             return Math.Floor(n).ToString("0");
         }
 
-        public static Part NewPart(Slot type, int size, Element element = Element.None)
+        // A new loose part. roll: give it a random rarity (rarityBonus raises the odds) and one affix per rarity level.
+        public static Part NewPart(Slot type, int size, Element element = Element.None, bool roll = true, float rarityBonus = 0)
         {
-            return new Part { id = State.nextPartId++, type = type, size = size, element = element, seed = UnityEngine.Random.Range(0, 1000) };
+            var p = new Part { id = State.nextPartId++, type = type, size = size, element = element, seed = UnityEngine.Random.Range(0, 1000) };
+            if (roll && type != Slot.Brain) { p.rarity = RollRarity(rarityBonus); p.affixes = RollAffixes(p.rarity); }
+            return p;
+        }
+
+        // A part taken back off a zombie keeps its rarity and affixes.
+        public static Part PartFrom(Slot type, ZPart z) => new Part
+        {
+            id = State.nextPartId++, type = type, size = z.size, element = z.element, seed = UnityEngine.Random.Range(0, 1000),
+            rarity = z.rarity, affixes = new List<string>(z.affixes ?? new List<string>()),
+        };
+
+        // Base odds: 75% common, 17% uncommon, 5.5% rare, 2.1% epic, 0.4% legendary.
+        public static int RollRarity(float bonus)
+        {
+            float m = 1 + Mathf.Max(0, bonus), r = UnityEngine.Random.value;
+            if (r < 0.004f * m) return 4;
+            if (r < 0.025f * m) return 3;
+            if (r < 0.08f * m) return 2;
+            if (r < 0.25f * m) return 1;
+            return 0;
+        }
+
+        public static List<string> RollAffixes(int n)
+        {
+            var pool = GameData.Affixes.Select(a => a.Id).OrderBy(_ => UnityEngine.Random.value).ToList();
+            return pool.Take(Mathf.Clamp(n, 0, pool.Count)).ToList();
+        }
+
+        // Rich text like "★★ Rare (Sturdy, Keen)" for a part, or "" for a common one.
+        public static string RarityTag(int rarity, List<string> affixes)
+        {
+            if (rarity <= 0) return "";
+            var names = (affixes ?? new List<string>()).Select(a => GameData.Affix(a)?.Name).Where(n => n != null);
+            return $"<color={GameData.RarityHex[Mathf.Clamp(rarity, 0, 4)]}>{GameData.Stars(rarity)} {GameData.RarityNames[Mathf.Clamp(rarity, 0, 4)]}</color> ({string.Join(", ", names)})";
         }
     }
 }

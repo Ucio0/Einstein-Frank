@@ -13,6 +13,7 @@ namespace EinsteinFrank
         public float crit, dodge, defense, range;
         public bool taunt, heals;
         public float intel;
+        public float lifesteal, thorns, goldMult = 1, critMult = 2; // from part affixes
         public List<ElementHit> elements = new List<ElementHit>();
     }
 
@@ -62,7 +63,7 @@ namespace EinsteinFrank
                 parts[i] = new ZPart();
                 if ((Slot)i == Slot.Brain) continue;
                 var p = b.parts[i];
-                if (p.size > 0) { parts[i] = new ZPart { size = p.size, element = p.element, level = 0, wrongSide = p.wrongSide }; sizes[i] = p.size; }
+                if (p.size > 0) { parts[i] = new ZPart { size = p.size, element = p.element, level = 0, wrongSide = p.wrongSide, rarity = p.rarity, affixes = new List<string>(p.affixes ?? new List<string>()) }; sizes[i] = p.size; }
             }
             var brain = b.Has(Slot.Brain) ? new ZPart { size = b.Get(Slot.Brain).size } : new ZPart();
             var z = new Zombie
@@ -145,6 +146,24 @@ namespace EinsteinFrank
             if (pas.Contains("stride")) speed *= 1.15f;
             if (pas.Contains("matching") && IsMatching(z)) { hp *= 1.15f; atk *= 1.15f; speed *= 1.15f; }
 
+            // affixes: one per rarity level on each part; they stack across the body
+            float lifesteal = 0, thorns = 0, goldMult = 1, critMult = 2;
+            foreach (var k in z.BodySlots())
+                foreach (var af in z.P(k).affixes ?? new List<string>())
+                    switch (af)
+                    {
+                        case "sturdy": hp *= 1.08f; break;
+                        case "vicious": atk *= 1.08f; break;
+                        case "swift": speed *= 1.06f; break;
+                        case "keen": crit += 0.04f; break;
+                        case "nimble": dodge += 0.03f; break;
+                        case "plated": defense += 0.04f; break;
+                        case "leeching": lifesteal += 0.04f; break;
+                        case "thorned": thorns += 0.1f; break;
+                        case "gilded": goldMult += 0.1f; break;
+                        case "brutal": critMult += 0.25f; break;
+                    }
+
             float q = z.quality <= 0 ? 1 : z.quality;
             hp *= q; atk *= q; speed *= 0.5f + 0.5f * q;
             float levelMult = 1 + 0.1f * (z.level - 1);
@@ -156,6 +175,7 @@ namespace EinsteinFrank
                 hp = Mathf.RoundToInt(hp), atk = Mathf.Round(atk * 10) / 10f, speed = Mathf.RoundToInt(speed),
                 crit = Mathf.Min(0.75f, crit), dodge = Mathf.Min(0.5f, dodge), defense = Mathf.Min(0.6f, defense),
                 range = c.Range, taunt = c.Taunt || m.Contains("fat"), heals = c.Heals, intel = intel,
+                lifesteal = lifesteal, thorns = thorns, goldMult = goldMult, critMult = critMult,
             };
             foreach (var k in new[] { Slot.ArmL, Slot.ArmR, Slot.ArmL2, Slot.ArmR2 })
                 if (z.Has(k) && z.P(k).element != Element.None) s.elements.Add(new ElementHit { type = z.P(k).element, power = p(k) });
