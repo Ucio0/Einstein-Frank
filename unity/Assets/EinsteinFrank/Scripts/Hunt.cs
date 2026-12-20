@@ -53,6 +53,7 @@ namespace EinsteinFrank
             public char team; public Zombie zref; public string kind, name;
             public float x, y, hp, maxHp, atk, range, speed, crit, dodge, defense, gold, cd, healCd = 3, wide = 1, tall = 1, r;
             public bool ranged, taunt, heals, flees, stubborn, dead, aggro, escaped;
+            public float lifesteal, thorns, goldMult = 1, critMult = 2;
             public List<ElementHit> elements = new List<ElementHit>();
             public List<string> passives = new List<string>();
             public Color color;
@@ -170,6 +171,7 @@ namespace EinsteinFrank
                     crit = s.crit, dodge = s.dodge, defense = s.defense, taunt = s.taunt, heals = s.heals, elements = s.elements,
                     passives = z.passives, wide = z.mutations.Contains("fat") ? 1.7f : 1, tall = z.mutations.Contains("tall") ? 1.3f : 1,
                     cd = R.Range(0, 1), stubborn = z.passives.Contains("stubborn"), r = 11,
+                    lifesteal = s.lifesteal, thorns = s.thorns, goldMult = s.goldMult, critMult = s.critMult,
                     color = GameData.SizeColors[Mathf.Clamp(z.P(Slot.Torso).size, 0, 5)],
                 };
                 MakeZombieView(u);
@@ -346,6 +348,7 @@ namespace EinsteinFrank
                 amount *= 1 - target.defense;
             }
             target.hp -= amount;
+            if (source != null && source.team == 'z' && source.lifesteal > 0 && !source.dead) source.hp = Mathf.Min(source.maxHp, source.hp + amount * source.lifesteal);
             AddText(target.x + R.Range(-6, 6), target.y - 16, Mathf.RoundToInt(amount).ToString(), color ?? (target.team == 'h' ? GameData.Hex("#ffe27a") : GameData.Hex("#ff6b6b")), 0.7f);
             if (target.hp <= 0)
             {
@@ -359,7 +362,7 @@ namespace EinsteinFrank
             t.dead = true;
             if (t.team == 'h')
             {
-                double g = System.Math.Round(t.gold * Game.GoldMult);
+                double g = System.Math.Round(t.gold * Game.GoldMult * (source != null && source.team == 'z' ? source.goldMult : 1));
                 Result.gold += g; Result.kills++;
                 Game.AddGold(g);
                 Game.State.stats.humansEaten++;
@@ -385,11 +388,14 @@ namespace EinsteinFrank
             }
         }
 
+        // Harder areas drop rarer parts.
+        int Tier => Mathf.Max(0, System.Array.FindIndex(GameData.Areas, a => a.Id == Area.Id));
+
         void LootPart(int maxSize)
         {
             var type = R.Chance(0.05f) ? Slot.Brain : R.Pick(GameData.Slots);
             int size = 1 + Random.Range(0, maxSize);
-            Game.State.incomingParts.Add(Game.NewPart(type, size));
+            Game.State.incomingParts.Add(Game.NewPart(type, size, Element.None, true, 0.4f * Tier));
             Result.parts++;
         }
 
@@ -414,7 +420,7 @@ namespace EinsteinFrank
                 if (frenzy > 0) dmg *= 1.5f;
                 if (a.passives.Contains("bloodhound") && b.flees) dmg *= 1.3f;
                 bool crit = R.Chance(a.crit);
-                if (crit) dmg *= 2;
+                if (crit) dmg *= a.critMult;
                 foreach (var el in a.elements)
                 {
                     if (el.type == Element.Fire) { b.status.burnT = 3; b.status.burnDps = el.power * 1.5f; }
@@ -432,7 +438,11 @@ namespace EinsteinFrank
                 }
                 Damage(b, dmg, a, crit ? GameData.Hex("#ff4df0") : (Color?)null);
             }
-            else Damage(b, dmg, a);
+            else
+            {
+                Damage(b, dmg, a);
+                if (!a.ranged && b.thorns > 0 && !b.dead) Damage(a, dmg * b.thorns, b, GameData.Hex("#c9a27a"));
+            }
             Sfx.Play("hit");
         }
 
@@ -623,7 +633,7 @@ namespace EinsteinFrank
                     // the fallen leave one or two body parts behind for you
                     int n = 1 + (R.Chance(0.5f) ? 1 : 0) + (zr.passives.Contains("scavenger") ? 1 : 0);
                     var slots = zr.BodySlots().OrderBy(_ => Random.value).Take(n).ToList();
-                    foreach (var sl in slots) s.incomingParts.Add(Game.NewPart(ZombieLogic.LooseType(zr, sl), zr.P(sl).size, zr.P(sl).element));
+                    foreach (var sl in slots) s.incomingParts.Add(Game.PartFrom(ZombieLogic.LooseType(zr, sl), zr.P(sl)));
                     r.parts += slots.Count;
                     s.stats.zombiesLost++;
                 }
@@ -660,7 +670,7 @@ namespace EinsteinFrank
                 {
                     var type = R.Chance(0.05f) ? Slot.Brain : R.Pick(GameData.Slots);
                     int size = 1 + Random.Range(0, Mathf.Min(5, 2 + tier));
-                    s.ratLoot.Add(new RatLoot { kind = "part", part = Game.NewPart(type, size) });
+                    s.ratLoot.Add(new RatLoot { kind = "part", part = Game.NewPart(type, size, Element.None, true, 0.4f * tier) });
                     r.ratParts++;
                 }
             }
