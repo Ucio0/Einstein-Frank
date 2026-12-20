@@ -32,7 +32,7 @@ Everything lives in `Assets/EinsteinFrank/Scripts`, one file per web module:
 | `GameState.cs` | `src/state.js` | Save data, PlayerPrefs save and load, derived values such as carry capacity and spawn rate |
 | `ZombieLogic.cs` | `src/zombie.js` | Stitching quality, mutations, zombie stats |
 | `Graveyard.cs` | `src/graveyard.js` | The first-person day: graveyard, parts, mannequins, rats, stitching needle, sacrifice altar |
-| `Hunt.cs` | `src/hunt.js` | The night battle simulation and its 2D sprites |
+| `Hunt.cs` | `src/hunt.js` | The night battle simulation, with the stitched zombies and villagers fighting as 3D figures on the 2D field |
 | `GameManager.cs` | `src/main.js` | Game flow between title, day, night and the lab |
 | `GameUI.cs` | `index.html`, `styles.css` | Every screen, drawn with Unity's immediate-mode GUI |
 | `Look.cs` | `src/bodymesh.js` | Procedural meshes for parts, zombies and rats, labels, sprites, materials |
