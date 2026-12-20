@@ -367,6 +367,7 @@ namespace EinsteinFrank
             int wrongSides = b.parts.Count(p => p.size > 0 && p.wrongSide);
             Label($"Quality: <b>{Mathf.RoundToInt(z.quality * 100)}%</b>{(z.quality < 0.995f ? (wrongSides > 0 ? " (mismatched sizes or same-side limbs)" : " (mismatched sizes)") : "")}");
             if (wrongSides > 0) Label(C(WarnHex, $"{wrongSides} limb{(wrongSides > 1 ? "s" : "")} on the wrong side: clumsier and weaker, but it can still fight."), sSmall);
+            if (ZombieLogic.IsGleaming(z)) Label(C(GoldHex, $"\u2605 {GameData.GleamingName}: {GameData.GleamingDesc}"));
             if (z.mutations.Count > 0)
                 Label("Mutations: " + string.Join(", ", z.mutations.Select(m => C(MutHex, GameData.Mutation(m).Name) + C("#aaaaaa", " (" + GameData.Mutation(m).Desc + ")"))));
             if (b.Has(Slot.Brain)) Label(C(WarnHex, $"It has a brain (size {b.Get(Slot.Brain).size}). It will think for itself, and may refuse orders."));
@@ -416,6 +417,15 @@ namespace EinsteinFrank
                 var chips = army.Select(z => { var st = ZombieLogic.Stats(z); return ($"{ZombieLogic.DisplayName(z)} (Lv{z.level}, {st.hp}hp, {st.atk}atk)", !z.stay, true); }).ToList();
                 int i = Flow(chips, w - 90);
                 if (i >= 0) { var z = army[i]; Do(() => z.stay = !z.stay); }
+
+                Label("Formation", sH3);
+                var forms = GameData.Formations.Select(f => (f.Name, f.Id == s.formation, true)).ToList();
+                int fp = Flow(forms, w - 90);
+                if (fp >= 0) { var id = GameData.Formations[fp].Id; Do(() => { s.formation = id; Sfx.Play("click"); }); }
+                Label(GameData.Formation(s.formation).Desc, sSmall);
+                var brainy = army.Where(z => !z.stay && z.HasBrain).ToList();
+                if (s.formation != "swarm" && brainy.Count > 0)
+                    Label(C(WarnHex, "Zombies with brains may ignore the formation and do their own thing: " + string.Join(", ", brainy.Select(z => $"{ZombieLogic.DisplayName(z)} ({Mathf.RoundToInt(ZombieLogic.FormationRefuseChance(z) * 100)}%)"))), sSmall);
             }
             GUILayout.EndScrollView();
             GUILayout.BeginHorizontal(); GUILayout.FlexibleSpace();
@@ -480,12 +490,38 @@ namespace EinsteinFrank
                 string found = (r.ratGold > 0 ? Game.Fmt(r.ratGold) + " gold" : "") + (r.ratGold > 0 && r.ratParts > 0 ? " and " : "") + (r.ratParts > 0 ? r.ratParts + " body part" + (r.ratParts > 1 ? "s" : "") : "");
                 Label($"Your rats found {found}. They will show you at dawn. Pet them!");
             }
+            if (r.brokeFormation.Count > 0) Label(C(WarnHex, $"Ignored the {GameData.Formation(r.formation).Name.ToLowerInvariant()}: {string.Join(", ", r.brokeFormation)}. Brains think they know better."));
             if (r.refused.Count > 0) Label(C(WarnHex, $"Refused to fight: {string.Join(", ", r.refused)}. Too smart for your own good."));
             if (r.deserted.Count > 0) Label(C(WarnHex, $"Walked away and never came back: {string.Join(", ", r.deserted)}"));
             if (r.levelUps.Count > 0) { Label("Level ups", sH3); foreach (var l in r.levelUps) Label(l); }
+            foreach (var up in r.partUpgrades) DrawPartUpgrade(up);
             GUILayout.EndScrollView();
             if (Btn("Back to the lab", sBig)) Do(() => { resultsOpen = false; OpenCamp(); });
             EndPanel();
+        }
+
+        // A veteran came back stronger: list its body, with the improved part pulsing in its new rarity color.
+        void DrawPartUpgrade(PartUpgrade up)
+        {
+            var z = up.zombie; var np = z.P(up.slot);
+            var rc = GameData.Hex(GameData.RarityHex[Mathf.Clamp(np.rarity, 0, 4)]);
+            var glow = new GUIStyle(sCard) { normal = { background = texWhite } };
+            Label(C(GreenHex, $"{ZombieLogic.DisplayName(z)} came back stronger!"), sH3);
+            GUILayout.BeginVertical(sCard);
+            foreach (var sl in GameData.Slots.Concat(GameData.ExtraSlots.Where(k => z.Has(k))))
+            {
+                var p = z.P(sl);
+                string line = $"{GameData.Parts[sl].Name}: {C(GameData.SizeHex[Mathf.Clamp(p.size, 1, 5)], GameData.SizeNames[Mathf.Clamp(p.size, 1, 5)])}{(p.rarity > 0 ? " " + Game.RarityTag(p.rarity, p.affixes) : "")}";
+                if (sl != up.slot) { Label(line, sSmall); continue; }
+                var bg = GUI.backgroundColor;
+                GUI.backgroundColor = new Color(rc.r, rc.g, rc.b, 0.25f + 0.25f * Mathf.PingPong(Time.unscaledTime * 1.5f, 1));
+                GUILayout.BeginHorizontal(glow);
+                GUI.backgroundColor = bg;
+                Label($"<b>{line}</b>  {C(GameData.ToHex(rc), "\u25B2 upgraded!")}");
+                GUILayout.EndHorizontal();
+            }
+            if (ZombieLogic.IsGleaming(z)) Label(C(GoldHex, $"{GameData.GleamingName}: {GameData.GleamingDesc}"), sSmall);
+            GUILayout.EndVertical();
         }
 
         // ---------- camp ----------
@@ -539,7 +575,8 @@ namespace EinsteinFrank
                 else Label($"{C(NameHex, ZombieLogic.DisplayName(z))} {C("#aaaaaa", $"Lv{z.level} {GameData.ClassById(z.cls).Name}")}", sH4);
                 Label($"HP {st.hp} \u2022 ATK {st.atk} \u2022 SPD {st.speed}{(z.quality < 0.995f ? " \u2022 " + C(WarnHex, $"Quality {Mathf.RoundToInt(z.quality * 100)}%") : "")}");
                 Label($"XP {z.xp:0.0}/{ZombieLogic.XpToLevel(z)} \u2022 {z.hunts} hunts \u2022 {z.kills} kills", sSmall);
-                var tags = z.mutations.Select(m => C(MutHex, GameData.Mutation(m).Name))
+                var tags = (ZombieLogic.IsGleaming(z) ? new[] { C(GoldHex, GameData.GleamingName) } : new string[0])
+                    .Concat(z.mutations.Select(m => C(MutHex, GameData.Mutation(m).Name)))
                     .Concat(z.passives.Select(p => C(PasHex, $"{GameData.Passive(p).Name}: {GameData.Passive(p).Desc}")))
                     .Concat(st.elements.Select(e => C(GameData.ToHex(GameData.Elements[e.type].Color), GameData.Elements[e.type].Name)));
                 Label(string.Join("  \u2022  ", tags), sSmall);
@@ -568,16 +605,22 @@ namespace EinsteinFrank
         void DrawUpgrades(float inner)
         {
             var s = Game.State;
+            GUILayout.BeginHorizontal();
+            if (Btn("+10,000 gold (testing)")) Do(CheatGold);
+            Label("Free gold for testing. It does not count toward rebirth sparks.", sSmall);
+            GUILayout.EndHorizontal();
             foreach (var cat in GameData.Upgrades.Select(u => u.Cat).Distinct().ToList())
             {
                 Label(cat, sH3);
                 var list = GameData.Upgrades.Where(u => u.Cat == cat).ToList();
-                Grid(list, inner, 220, u =>
+                Grid(list, inner, 260, u =>
                 {
                     int l = Game.Lvl(u.Id);
                     bool maxed = l >= u.Max;
+                    BeginIconRow(u);
                     Label($"{C(NameHex, u.Name)} {C("#aaaaaa", $"{l}/{u.Max}")}", sH4);
                     Label(maxed ? "Maxed out." : u.Desc(l), sSmall);
+                    EndIconRow();
                     if (!maxed)
                     {
                         double cost = Game.UpgradeCost(u.Id);
@@ -586,6 +629,17 @@ namespace EinsteinFrank
                 });
             }
         }
+
+        // An upgrade's icon on the left, its name and description stacked on the right.
+        void BeginIconRow(UpgradeInfo u)
+        {
+            GUILayout.BeginHorizontal();
+            GUILayout.Label(Icons.Get(u), GUIStyle.none, GUILayout.Width(52), GUILayout.Height(52));
+            GUILayout.Space(8);
+            GUILayout.BeginVertical();
+        }
+
+        void EndIconRow() { GUILayout.EndVertical(); GUILayout.EndHorizontal(); }
 
         void DrawPrestige(float inner)
         {
@@ -601,12 +655,14 @@ namespace EinsteinFrank
             GUILayout.EndHorizontal();
             GUILayout.EndVertical();
             Label($"Permanent upgrades ({s.sparks} sparks available)", sH3);
-            Grid(GameData.SparkUpgrades, inner, 220, u =>
+            Grid(GameData.SparkUpgrades, inner, 260, u =>
             {
                 int l = Game.SLvl(u.Id);
                 bool maxed = l >= u.Max;
+                BeginIconRow(u);
                 Label($"{C(NameHex, u.Name)} {C("#aaaaaa", $"{l}/{u.Max}")}", sH4);
                 Label(maxed ? "Maxed out." : u.Desc(l), sSmall);
+                EndIconRow();
                 if (!maxed)
                 {
                     int cost = Game.SparkCost(u.Id);

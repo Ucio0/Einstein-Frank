@@ -10,9 +10,13 @@ namespace EinsteinFrank
     public class HuntResult
     {
         public double gold; public int kills, escaped, parts, survivors, ratParts; public double ratGold;
-        public List<string> lost = new List<string>(), refused = new List<string>(), deserted = new List<string>(), levelUps = new List<string>();
-        public string area;
+        public List<string> lost = new List<string>(), refused = new List<string>(), deserted = new List<string>(), levelUps = new List<string>(), brokeFormation = new List<string>();
+        public List<PartUpgrade> partUpgrades = new List<PartUpgrade>();
+        public string area, formation;
     }
+
+    // A veteran's body part that got one rarity step better during the hunt.
+    public class PartUpgrade { public Zombie zombie; public Slot slot; }
 
     public class Hunt : MonoBehaviour
     {
@@ -32,6 +36,8 @@ namespace EinsteinFrank
 
         float frenzy, strategy;
         int alert;
+        string formation;
+        Unit wedgeTarget;
         readonly List<Unit> zombies = new List<Unit>(), humans = new List<Unit>();
         readonly List<Shot> shots = new List<Shot>();
         readonly List<Fx> fx = new List<Fx>();
@@ -53,6 +59,7 @@ namespace EinsteinFrank
             public char team; public Zombie zref; public string kind, name;
             public float x, y, hp, maxHp, atk, range, speed, crit, dodge, defense, gold, cd, healCd = 3, wide = 1, tall = 1, r;
             public bool ranged, taunt, heals, flees, stubborn, dead, aggro, escaped;
+            public bool inForm, engaged; public int group; // formation membership, pincer half, line has reached the humans
             public float lifesteal, thorns, goldMult = 1, critMult = 2;
             public List<ElementHit> elements = new List<ElementHit>();
             public List<string> passives = new List<string>();
@@ -140,7 +147,9 @@ namespace EinsteinFrank
             Area = area;
             TimeLeft = GameData.HuntSeconds;
             fx.Clear(); shots.Clear(); texts.Clear();
-            Result = new HuntResult { area = area.Name };
+            formation = GameData.Formation(Game.State.formation).Id;
+            Result = new HuntResult { area = area.Name, formation = formation };
+            wedgeTarget = null;
             foreach (var a in GameData.Abilities) Cooldowns[a.Id] = 0;
             frenzy = 0; Armed = null;
             ground.color = area.Ground;
@@ -160,13 +169,26 @@ namespace EinsteinFrank
             strategy = Mathf.Min(0.4f, strategists * 0.04f);
 
             zombies.Clear();
+            // Who keeps formation: brainy zombies may decide they know better.
+            var members = new List<Zombie>();
+            foreach (var z in deployed)
+            {
+                if (formation == "swarm") continue;
+                if (R.Chance(ZombieLogic.FormationRefuseChance(z))) Result.brokeFormation.Add(ZombieLogic.DisplayName(z));
+                else members.Add(z);
+            }
+            // tanks lead, spitters trail
+            members = members.OrderBy(z => GameData.ClassById(z.cls).Taunt || z.mutations.Contains("fat") ? 0 : GameData.ClassById(z.cls).Range > 0 ? 2 : 1).ToList();
+
             for (int i = 0; i < deployed.Count; i++)
             {
                 var z = deployed[i];
                 var s = ZombieLogic.Stats(z);
+                int k = members.IndexOf(z), n = members.Count;
+                var pos = k < 0 ? new Vector2(R.Range(30, 140), 60 + (i * 97) % (H - 120) + R.Range(-15, 15)) : FormationSpot(k, n);
                 var u = new Unit
                 {
-                    team = 'z', zref = z, name = z.name, x = R.Range(30, 140), y = 60 + (i * 97) % (H - 120) + R.Range(-15, 15),
+                    team = 'z', zref = z, name = z.name, x = pos.x, y = pos.y, inForm = k >= 0, group = k % 2,
                     hp = s.hp, maxHp = s.hp, atk = s.atk * (1 + strategy), range = s.range > 0 ? s.range : 22, ranged = s.range > 0, speed = s.speed,
                     crit = s.crit, dodge = s.dodge, defense = s.defense, taunt = s.taunt, heals = s.heals, elements = s.elements,
                     passives = z.passives, wide = z.mutations.Contains("fat") ? 1.7f : 1, tall = z.mutations.Contains("tall") ? 1.3f : 1,
@@ -174,8 +196,11 @@ namespace EinsteinFrank
                     lifesteal = s.lifesteal, thorns = s.thorns, goldMult = s.goldMult, critMult = s.critMult,
                     color = GameData.SizeColors[Mathf.Clamp(z.P(Slot.Torso).size, 0, 5)],
                 };
+                if (u.inForm && formation == "line") u.defense = Mathf.Min(0.6f, u.defense + 0.15f);
+                if (u.inForm && formation == "wedge") u.atk *= 1.1f;
                 MakeZombieView(u);
                 zombies.Add(u);
+                if (k < 0 && formation != "swarm") AddText(u.x, u.y - 22, "does its own thing", GameData.Hex("#ffb070"), 2);
             }
 
             // Spawn humans: more humans for bigger armies
@@ -200,6 +225,22 @@ namespace EinsteinFrank
             MakeDecor();
             Running = true;
             if (deployed.Count == 0) TimeLeft = 0.01f;
+        }
+
+        // Start position of the k-th of n zombies keeping formation, in field units.
+        Vector2 FormationSpot(int k, int n)
+        {
+            switch (formation)
+            {
+                case "line": return new Vector2(120, 40 + (H - 80) * (k + 0.5f) / n);
+                case "wedge":
+                {
+                    int rank = (k + 1) / 2, side = k % 2 == 1 ? -1 : 1;
+                    return new Vector2(Mathf.Max(20, 160 - 24 * rank), Mathf.Clamp(H / 2 + side * 24 * rank, 20, H - 20));
+                }
+                default: // pincer: even members top, odd members bottom
+                    return new Vector2(R.Range(30, 140), k % 2 == 0 ? R.Range(30, 150) : R.Range(H - 150, H - 30));
+            }
         }
 
         void MakeDecor()
@@ -419,6 +460,7 @@ namespace EinsteinFrank
             {
                 if (frenzy > 0) dmg *= 1.5f;
                 if (a.passives.Contains("bloodhound") && b.flees) dmg *= 1.3f;
+                if (a.inForm && formation == "pincer" && b.flees) dmg *= 1.25f;
                 bool crit = R.Chance(a.crit);
                 if (crit) dmg *= a.critMult;
                 foreach (var el in a.elements)
@@ -506,6 +548,14 @@ namespace EinsteinFrank
             frenzy = Mathf.Max(0, frenzy - dt);
             foreach (var k in Cooldowns.Keys.ToList()) Cooldowns[k] = Mathf.Max(0, Cooldowns[k] - dt);
             float fz = frenzy > 0 ? 1.5f : 1;
+            // The line marches at its slowest walker's pace until each member reaches the humans.
+            float lineSpeed = formation == "line" ? zombies.Where(z => !z.dead && z.inForm && !z.engaged).Select(z => z.speed).DefaultIfEmpty(0).Min() : 0;
+            // The wedge picks one victim at a time, chosen from the tip of the wedge.
+            if (formation == "wedge" && (wedgeTarget == null || wedgeTarget.dead))
+            {
+                var tip = zombies.Where(z => !z.dead && z.inForm).OrderByDescending(z => z.x).FirstOrDefault();
+                wedgeTarget = tip != null ? Nearest(tip, humans) : null;
+            }
 
             foreach (var z in zombies)
             {
@@ -523,10 +573,12 @@ namespace EinsteinFrank
                         AddFx(z.x, z.y, 90, 0.6f, GameData.Hex("#7dff6b"));
                     }
                 }
-                var target = Nearest(z, humans);
+                var target = PickTarget(z);
                 if (target == null) continue;
                 float d = Dist(z, target);
-                if (d > z.range) MoveToward(z, target.x, target.y, dt, fz);
+                if (z.inForm && formation == "line" && d < z.range + 60) z.engaged = true;
+                float pace = z.inForm && formation == "line" && !z.engaged && lineSpeed > 0 ? lineSpeed / Mathf.Max(1, z.speed) : 1;
+                if (d > z.range) MoveToward(z, target.x, target.y, dt, fz * pace);
                 else if (z.cd <= 0) { z.cd = 1 / fz; Attack(z, target); }
             }
 
@@ -610,6 +662,14 @@ namespace EinsteinFrank
             if (TimeLeft <= 0 || !humansLeft || !zombiesLeft) Finish();
         }
 
+        Unit PickTarget(Unit z)
+        {
+            if (!z.inForm) return Nearest(z, humans);
+            if (formation == "wedge" && wedgeTarget != null && !wedgeTarget.dead) return wedgeTarget;
+            if (formation == "pincer") return Nearest(z, humans, h => (h.y < H / 2) == (z.group == 0)) ?? Nearest(z, humans);
+            return Nearest(z, humans);
+        }
+
         void Wander(Unit h, float dt)
         {
             if (!h.wander.HasValue || Vector2.Distance(new Vector2(h.x, h.y), h.wander.Value) < 5)
@@ -641,6 +701,12 @@ namespace EinsteinFrank
                 {
                     r.survivors++;
                     if (zr.passives.Contains("scavenger")) LootPart(4);
+                    // veterans (two or more hunts) sometimes come back with a better body part
+                    if (zr.hunts >= 2 && R.Chance(GameData.VeteranUpgradeChance))
+                    {
+                        var up = ZombieLogic.UpgradeRandomPart(zr);
+                        if (up.HasValue) r.partUpgrades.Add(new PartUpgrade { zombie = zr, slot = up.Value });
+                    }
                     zr.xp += (1 + z.kills * 0.25f) * Game.XpMult;
                     while (zr.xp >= ZombieLogic.XpToLevel(zr))
                     {

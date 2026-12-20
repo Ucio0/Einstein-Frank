@@ -253,14 +253,21 @@ namespace EinsteinFrank
         static readonly Color GhoulSkin = GameData.Hex("#6f7d66");
         static Material SkinMat(int size, float k = 0.2f) => Lit(Color.Lerp(GhoulSkin, GameData.SizeMeshColors[size], k));
         static Material RagMat(int size) { var c = GameData.SizeMeshColors[size] * 0.75f; c.a = 1; return Lit(c, null, 0); }
+        // Better parts (Uncommon and up) get a glossy, faintly glowing skin tinted toward their rarity color.
+        static Material ShinyMat(Color skin, int rarity)
+        {
+            var rc = GameData.Hex(GameData.RarityHex[Mathf.Clamp(rarity, 1, 4)]);
+            return Lit(Color.Lerp(skin, rc, 0.12f + 0.03f * rarity), rc * (0.06f + 0.05f * rarity), 0.72f + 0.05f * rarity, 0.35f);
+        }
 
         // Builds one part at unit scale, centered at the origin in its "worn" orientation (front faces +Z).
-        public static Transform PartMesh(Slot slot, int seed = 0, Element element = Element.None, bool ghost = false, int size = 0)
+        public static Transform PartMesh(Slot slot, int seed = 0, Element element = Element.None, bool ghost = false, int size = 0, int rarity = 0)
         {
             var type = GameData.BaseType(slot);
             int sz = size > 0 ? size : 3;
             Material G(Material m) => ghost ? GhostMat : m;
-            var skin = G(SkinMat(sz)); var headSkin = G(SkinMat(sz, 0.35f)); var cloth = RagMat(sz);
+            Material Skin(float k) => ghost ? GhostMat : rarity > 0 ? ShinyMat(Color.Lerp(GhoulSkin, GameData.SizeMeshColors[sz], k), rarity) : SkinMat(sz, k);
+            var skin = Skin(0.2f); var headSkin = Skin(0.35f); var cloth = RagMat(sz);
             var bone = G(Lit(GameData.Hex("#d8d0b0"), null, 0.4f));
             var wound = G(Lit(GameData.Hex("#5a1414"), GameData.Hex("#200000"), 0.6f));
             var dark = G(Lit(GameData.Hex("#0a0806")));
@@ -291,7 +298,7 @@ namespace EinsteinFrank
                     break;
                 case Slot.Ears:
                     Ball(0.06f, headSkin, g, new Vector3(-0.22f, 0, 0), new Vector3(0.4f, 1.4f, 0.9f), 8);
-                    Ball(0.055f, G(SkinMat(sz, 0.5f)), g, new Vector3(0.21f, 0, 0), new Vector3(0.4f, 1, 0.8f), 6);
+                    Ball(0.055f, Skin(0.5f), g, new Vector3(0.21f, 0, 0), new Vector3(0.4f, 1, 0.8f), 6);
                     if (!ghost) Ball(0.03f, wound, g, new Vector3(0.225f, 0.02f, 0), new Vector3(0.5f, 1, 1), 6);
                     break;
                 case Slot.Eyes:
@@ -375,7 +382,7 @@ namespace EinsteinFrank
         };
         const float Hunch = 0.3f, NeckTilt = -0.35f;
 
-        public struct BodyPart { public int size; public Element element; }
+        public struct BodyPart { public int size; public Element element; public int rarity; }
 
         // parts: size per slot (0 = empty). ghostSize: draw empty body slots as see-through at this size.
         public static Transform BodyMesh(BodyPart[] parts, int ghostSize = 0, int seed = 0, float wide = 1)
@@ -392,7 +399,7 @@ namespace EinsteinFrank
                 bool has = p.size > 0;
                 if (!has && (ghostSize == 0 || slot == Slot.Brain || GameData.IsExtra(slot))) continue;
                 int size = has ? p.size : ghostSize;
-                var m = PartMesh(slot, seed + slot.ToString().Length, has ? p.element : Element.None, !has, size);
+                var m = PartMesh(slot, seed + slot.ToString().Length, has ? p.element : Element.None, !has, size, has ? p.rarity : 0);
                 var (at, pos) = Layout[i];
                 // Face bits follow the head's size so they stay on its surface.
                 if (at == Anchor.Neck && slot != Slot.Head) pos = new Vector3(pos.x * headK, 0.22f + (pos.y - 0.22f) * headK, pos.z * headK);
@@ -409,14 +416,14 @@ namespace EinsteinFrank
         public static BodyPart[] FromBench(Bench b)
         {
             var a = new BodyPart[GameData.SlotCount];
-            for (int i = 0; i < a.Length; i++) a[i] = new BodyPart { size = b.parts[i].size, element = b.parts[i].element };
+            for (int i = 0; i < a.Length; i++) a[i] = new BodyPart { size = b.parts[i].size, element = b.parts[i].element, rarity = b.parts[i].rarity };
             return a;
         }
 
         public static BodyPart[] FromZombie(Zombie z)
         {
             var a = new BodyPart[GameData.SlotCount];
-            for (int i = 0; i < a.Length; i++) if ((Slot)i != Slot.Brain) a[i] = new BodyPart { size = z.parts[i].size, element = z.parts[i].element };
+            for (int i = 0; i < a.Length; i++) if ((Slot)i != Slot.Brain) a[i] = new BodyPart { size = z.parts[i].size, element = z.parts[i].element, rarity = z.parts[i].rarity };
             return a;
         }
 

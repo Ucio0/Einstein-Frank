@@ -43,6 +43,8 @@ namespace EinsteinFrank
 
     public class AffixInfo { public string Id, Name, Desc; }
 
+    public class FormationInfo { public string Id, Name, Desc; }
+
     public static class GameData
     {
         public const float DaySeconds = 60f;
@@ -192,6 +194,22 @@ namespace EinsteinFrank
             new AffixInfo { Id = "brutal", Name = "Brutal", Desc = "Crits deal +25% damage" },
         };
         public static AffixInfo Affix(string id) => Array.Find(Affixes, a => a.Id == id);
+
+        // A zombie whose every body part is Uncommon or better.
+        public const string GleamingName = "Gleaming Set", GleamingDesc = "+20% HP and attack, +10% speed (every part is Uncommon or better)";
+
+        // Chance per hunt that a zombie with 2+ hunts behind it improves one body part by a rarity step.
+        public const float VeteranUpgradeChance = 0.02f;
+
+        // How the horde marches into a hunt. Zombies with brains may ignore it.
+        public static readonly FormationInfo[] Formations =
+        {
+            new FormationInfo { Id = "swarm", Name = "Swarm", Desc = "Every zombie runs at the nearest human. No plan, no bonus." },
+            new FormationInfo { Id = "line", Name = "Shambling Line", Desc = "A wall that walks at the pace of its slowest member until it reaches the humans. +15% defense." },
+            new FormationInfo { Id = "wedge", Name = "Wedge", Desc = "Tanks at the tip, spitters at the back. The whole wedge picks one victim at a time. +10% attack." },
+            new FormationInfo { Id = "pincer", Name = "Pincer", Desc = "Splits in two and sweeps the top and bottom of the field, cutting off escapes. +25% damage to fleeing humans." },
+        };
+        public static FormationInfo Formation(string id) => Array.Find(Formations, f => f.Id == id) ?? Formations[0];
 
         public static readonly HumanInfo[] Humans =
         {

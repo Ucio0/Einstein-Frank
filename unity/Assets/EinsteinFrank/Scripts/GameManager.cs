@@ -308,6 +308,7 @@ namespace EinsteinFrank
             Game.State.day++;
             Game.Save();
             resultsOpen = true;
+            if (r.partUpgrades.Count > 0) { Sfx.PlayDelayed("levelup", 0.4f); gy.RebuildLineup(); }
         }
 
         // ---------- camp ----------
@@ -328,6 +329,14 @@ namespace EinsteinFrank
             Game.State.gold -= cost;
             Game.State.up.Set(u.Id, Game.Lvl(u.Id) + 1);
             Sfx.Play("buy");
+            Game.Save();
+        }
+
+        // Test helper: free gold that does not count toward rebirth sparks.
+        void CheatGold()
+        {
+            Game.State.gold += 10000;
+            Sfx.Play("coin");
             Game.Save();
         }
 
