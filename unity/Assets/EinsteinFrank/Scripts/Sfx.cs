@@ -34,6 +34,7 @@ namespace EinsteinFrank
             droneSrc.clip = BuildDrone();
             droneSrc.loop = true;
             droneSrc.Play();
+            Game.Settings.master = 0.4f; // every launch starts at 40% volume; the settings slider still changes it
             ApplyVolumes();
         }
 
