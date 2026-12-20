@@ -98,6 +98,26 @@ namespace EinsteinFrank
             return i >= 90 ? Mathf.Min(0.4f, (i - 80) / 300f) : 0;
         }
 
+        // Brainless zombies always march in formation; the smarter the brain, the likelier it does its own thing.
+        public static float FormationRefuseChance(Zombie z) => z.HasBrain ? Mathf.Clamp(0.25f + Intelligence(z) / 200f, 0.25f, 0.9f) : 0;
+
+        // Every body part is Uncommon or better.
+        public static bool IsGleaming(Zombie z) => z.BodySlots().Any() && z.BodySlots().All(k => z.P(k).rarity > 0);
+
+        // A veteran's body part gets one rarity step better and gains a new affix. Returns the slot, or null if nothing could improve.
+        public static Slot? UpgradeRandomPart(Zombie z)
+        {
+            var slots = z.BodySlots().Where(k => z.P(k).rarity < 4).ToList();
+            if (slots.Count == 0) return null;
+            var slot = R.Pick(slots);
+            var p = z.P(slot);
+            p.rarity++;
+            p.affixes ??= new List<string>();
+            var fresh = GameData.Affixes.Select(a => a.Id).Where(a => !p.affixes.Contains(a)).ToList();
+            if (fresh.Count > 0) p.affixes.Add(R.Pick(fresh));
+            return slot;
+        }
+
         public static int XpToLevel(Zombie z) => 2 + z.level * 2;
 
         public static bool IsMatching(Zombie z)
@@ -145,6 +165,7 @@ namespace EinsteinFrank
             if (pas.Contains("thickhide")) defense += 0.1f;
             if (pas.Contains("stride")) speed *= 1.15f;
             if (pas.Contains("matching") && IsMatching(z)) { hp *= 1.15f; atk *= 1.15f; speed *= 1.15f; }
+            if (IsGleaming(z)) { hp *= 1.2f; atk *= 1.2f; speed *= 1.1f; }
 
             // affixes: one per rarity level on each part; they stack across the body
             float lifesteal = 0, thorns = 0, goldMult = 1, critMult = 2;

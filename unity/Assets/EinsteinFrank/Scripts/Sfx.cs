@@ -185,6 +185,14 @@ namespace EinsteinFrank
             // The altar swallows two parts and spits out a new one.
             Add("sacrifice", 1.6f, b => { Noise(b, 0.7f, 0.35f, 160, 0.7f, true); Tone(b, 65, 1.2f, Wave.Saw, 0.22f, -25, 0, 0.05f); Tone(b, 220, 1.1f, Wave.Sine, 0.12f, 440, 0.35f, 0.3f); Tone(b, 330, 1.0f, Wave.Sine, 0.08f, 660, 0.45f, 0.3f); });
             Add("click", 0.05f, b => Tone(b, 600, 0.04f, Wave.Square, 0.05f));
+            // Happy rising arpeggio with a sparkle on top, for a veteran's body part getting better.
+            Add("levelup", 1.1f, b =>
+            {
+                float[] notes = { 523.3f, 659.3f, 784f, 1046.5f };
+                for (int i = 0; i < notes.Length; i++) { Tone(b, notes[i], 0.4f, Wave.Triangle, 0.18f, 0, i * 0.09f); Tone(b, notes[i] * 2, 0.25f, Wave.Sine, 0.05f, 0, i * 0.09f); }
+                Tone(b, 1568f, 0.7f, Wave.Triangle, 0.14f, 0, 0.36f);
+                Tone(b, 2093f, 0.6f, Wave.Sine, 0.08f, 0, 0.42f);
+            });
 
             float[] scale = { 220, 261.6f, 293.7f, 329.6f, 349.2f, 415.3f, 440, 523.3f };
             melody = new AudioClip[scale.Length];

@@ -154,6 +154,7 @@ namespace EinsteinFrank
         public Stats stats = new Stats();
         public string phase = "day";
         public bool started;
+        public string formation = "swarm";
     }
 
     [Serializable]
@@ -181,6 +182,7 @@ namespace EinsteinFrank
                 s.sparkUp = prev.sparkUp.Clone();
                 s.totalGold = prev.totalGold;
                 s.prestiges = prev.prestiges;
+                s.formation = prev.formation;
             }
             s.gold = 100 * s.sparkUp.Get("nest");
             for (int i = 0; i < MaxBenches; i++) s.benches.Add(new Bench());
@@ -217,6 +219,7 @@ namespace EinsteinFrank
             s.ratLoot ??= new List<RatLoot>(); s.unlockedAreas ??= new List<string>(); s.altar ??= new List<Part>();
             foreach (var p in s.groundParts.Concat(s.incomingParts).Concat(s.altar)) p.affixes ??= new List<string>();
             foreach (var r in s.ratLoot) if (r.part != null) r.part.affixes ??= new List<string>();
+            if (string.IsNullOrEmpty(s.formation)) s.formation = "swarm";
             if (!s.unlockedAreas.Contains("farm")) s.unlockedAreas.Add("farm");
             s.benches ??= new List<Bench>();
             while (s.benches.Count < MaxBenches) s.benches.Add(new Bench());

@@ -306,7 +306,7 @@ namespace EinsteinFrank
                 var p = i < parts.Count ? parts[i] : null;
                 rune.sharedMaterial = Look.Unlit(GameData.Hex(p != null ? "#ff5040" : "#802020"));
                 if (p == null) continue;
-                var m = Look.PartMesh(p.type, p.seed, p.element, false, p.size);
+                var m = Look.PartMesh(p.type, p.seed, p.element, false, p.size, p.rarity);
                 m.SetParent(spot, false);
                 m.localScale = Vector3.one * Look.SizeScale(p.size) * 0.7f;
                 if (!IsHeadBit(p.type)) m.localRotation = Quaternion.Euler(0, 0, 90);
@@ -479,7 +479,7 @@ namespace EinsteinFrank
         void AddPartObj(Part p, bool rise = false)
         {
             var g = Look.Group("Part " + p.type, world);
-            var m = Look.PartMesh(p.type, p.seed, p.element, false, p.size);
+            var m = Look.PartMesh(p.type, p.seed, p.element, false, p.size, p.rarity);
             m.SetParent(g, false);
             m.localScale = Vector3.one * Look.SizeScale(p.size);
             if (!IsHeadBit(p.type)) m.localRotation = Quaternion.Euler(0, 0, 90);
@@ -605,7 +605,7 @@ namespace EinsteinFrank
                 }
                 else
                 {
-                    var m = Look.PartMesh(item.part.type, item.part.seed, item.part.element, false, item.part.size);
+                    var m = Look.PartMesh(item.part.type, item.part.seed, item.part.element, false, item.part.size, item.part.rarity);
                     m.SetParent(disp, false);
                     m.localScale = Vector3.one * Look.SizeScale(item.part.size) * 0.4f;
                 }
@@ -653,7 +653,7 @@ namespace EinsteinFrank
             for (int i = 0; i < Carry.Count; i++)
             {
                 var p = Carry[i];
-                var m = Look.PartMesh(p.type, p.seed, p.element, false, p.size);
+                var m = Look.PartMesh(p.type, p.seed, p.element, false, p.size, p.rarity);
                 m.SetParent(hand, false);
                 m.localScale = Vector3.one * Look.SizeScale(p.size) * 0.35f;
                 m.localPosition = new Vector3(-i * 0.12f, i * 0.08f, 0);

@@ -36,6 +36,7 @@ Everything lives in `Assets/EinsteinFrank/Scripts`, one file per web module:
 | `GameManager.cs` | `src/main.js` | Game flow between title, day, night and the lab |
 | `GameUI.cs` | `index.html`, `styles.css` | Every screen, drawn with Unity's immediate-mode GUI |
 | `Look.cs` | `src/bodymesh.js` | Procedural meshes for parts, zombies and rats, labels, sprites, materials |
+| `Icons.cs` | (new) | Upgrade icons, painted in code on round badges |
 | `Sfx.cs` | `src/audio.js` | Generated sound effects and gloomy music, plus the volume mixer |
 | `Inp.cs` | (new) | Works with both Unity input systems |
 
