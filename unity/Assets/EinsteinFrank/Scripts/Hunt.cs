@@ -1,6 +1,6 @@
-// Night phase: zombies raid a human settlement on a 2D battlefield.
-// Ported from src/hunt.js. The simulation keeps the web version's 960x540 field units
-// (y grows downward); the view maps them onto sprites seen by an orthographic camera.
+// Night phase: zombies raid a human settlement.
+// Ported from src/hunt.js. The simulation keeps the web version's flat 960x540 field units
+// (y grows downward); the view lays that field on the ground of a lit 3D night scene like the graveyard's.
 using System.Collections.Generic;
 using System.Linq;
 using UnityEngine;
@@ -21,7 +21,7 @@ namespace EinsteinFrank
     public class Hunt : MonoBehaviour
     {
         public const float W = 960, H = 540;
-        const float PxToWorld = 0.01f;
+        const float PxToWorld = 0.04f; // world units per field unit
 
         public GameManager hooks;
         public Camera cam;
@@ -44,7 +44,10 @@ namespace EinsteinFrank
         readonly List<FloatText> texts = new List<FloatText>();
         Transform root, field;
         Camera backdrop;
-        SpriteRenderer ground, armedRing;
+        SpriteRenderer armedRing;
+        Material groundMat;
+        ParticleSystem burst;
+        (float start, float end, float shadow)? savedFog;
 
         class Status
         {
@@ -69,14 +72,14 @@ namespace EinsteinFrank
             public Status status = new Status();
             // view
             public Transform view; public SpriteRenderer body, ring, hpFg; public Transform hpRoot; public TextMesh star;
-            public Transform fig; public float height, face, walk, lastX, lastY, atkT, deadT; // upright 3D figure and its animation
+            public Transform fig, over; public float height, yaw, walk, lastX, lastY, atkT, deadT; // 3D figure, overhead bars, animation
             public readonly List<Limb> limbs = new List<Limb>();
         }
 
         // An arm or leg that swings around its shoulder or hip.
         class Limb { public Transform t; public Vector3 basePos, pivot; public bool arm; public int side; }
 
-        class Shot { public float x, y, speed; public Unit target, src; public SpriteRenderer view; }
+        class Shot { public float x, y, speed; public Unit target, src; public Transform view; }
         class Fx { public float x, y, r, life, max; public Color color; public bool miasma; public SpriteRenderer view; }
         class FloatText { public float x, y, life; public TextMesh tm; }
 
@@ -90,13 +93,14 @@ namespace EinsteinFrank
         {
             root = Look.Group("Hunt", transform);
             root.position = new Vector3(1000, 0, 0);
-            var camGo = new GameObject("Hunt Camera");
+            // Tagged so camera-facing labels (Billboard) turn toward it while the graveyard camera is off.
+            var camGo = new GameObject("Hunt Camera") { tag = "MainCamera" };
             camGo.transform.SetParent(root, false);
-            camGo.transform.localPosition = new Vector3(W / 2 * PxToWorld, -H / 2 * PxToWorld, -10);
+            camGo.transform.localPosition = new Vector3(0, 28, -20);
+            camGo.transform.LookAt(root.position + new Vector3(0, 0, -0.5f));
             cam = camGo.AddComponent<Camera>();
-            cam.orthographic = true; cam.orthographicSize = H / 2 * PxToWorld;
-            cam.clearFlags = CameraClearFlags.SolidColor; cam.backgroundColor = Color.black;
-            cam.nearClipPlane = 0.1f; cam.farClipPlane = 50;
+            cam.fieldOfView = 44; cam.nearClipPlane = 0.5f; cam.farClipPlane = 150;
+            cam.clearFlags = CameraClearFlags.SolidColor; cam.backgroundColor = GameData.Hex("#0b1020");
             cam.enabled = false;
             cam.depth = 0;
             // Clears the whole screen behind the letterboxed field.
@@ -104,21 +108,39 @@ namespace EinsteinFrank
             backdrop.transform.SetParent(root, false);
             backdrop.clearFlags = CameraClearFlags.SolidColor; backdrop.backgroundColor = GameData.Hex("#05070d");
             backdrop.cullingMask = 0; backdrop.depth = -10; backdrop.enabled = false;
-            ground = Sprite(Look.Square, Color.gray, root, -20);
-            ground.transform.localPosition = W2(W / 2, H / 2);
-            ground.transform.localScale = new Vector3(W * PxToWorld, H * PxToWorld, 1) / (Look.Square.bounds.size.x);
-            // the graveyard side of the field
-            var band = Sprite(Look.Square, new Color(0, 0, 0, 0.25f), root, -19);
-            band.transform.localPosition = W2(85, H / 2);
-            band.transform.localScale = new Vector3(170 * PxToWorld, H * PxToWorld, 1) / Look.Square.bounds.size.x;
-            // The fighters are lit 3D figures; this light only exists while the hunt is shown.
-            var sun = new GameObject("Hunt light").AddComponent<Light>();
-            sun.transform.SetParent(root, false);
-            sun.type = LightType.Directional; sun.color = GameData.Hex("#dde4ff"); sun.intensity = 0.9f; sun.shadows = LightShadows.None;
-            sun.transform.rotation = Quaternion.LookRotation(new Vector3(0.4f, -0.6f, 1));
-            armedRing = Sprite(Look.Ring, Color.white, root, 30);
+            // The graveyard's moonlight, with soft shadows. Ambient light and fog come from the graveyard's RenderSettings.
+            var moon = new GameObject("Hunt moon").AddComponent<Light>();
+            moon.transform.SetParent(root, false);
+            moon.type = LightType.Directional; moon.color = GameData.Hex("#aabbee"); moon.intensity = 0.85f;
+            moon.shadows = LightShadows.Soft; moon.shadowStrength = 0.75f;
+            moon.transform.rotation = Quaternion.LookRotation(-new Vector3(-10, 20, -5));
+            groundMat = HuntArt.TexMat("ground", () => HuntArt.Ground, Color.white);
+            groundMat.mainTextureScale = new Vector2(6, 4);
+            if (groundMat.HasProperty("_BaseMap")) groundMat.SetTextureScale("_BaseMap", new Vector2(6, 4));
+            Look.Prim(PrimitiveType.Plane, groundMat, root, new Vector3(0, 0, 8), new Vector3(12, 1, 8), "Ground");
+            // ground mist and drifting embers, plus a system that sprays blood on hits
+            HuntArt.Drift(root, "Mist", new Color(0.6f, 0.66f, 0.8f, 0.07f), new ParticleSystem.MinMaxCurve(5, 10), 14, 0.35f, 5, new Vector3(60, 1, 40), 0.6f);
+            HuntArt.Drift(root, "Embers", new Color(1, 0.75f, 0.4f, 0.8f), new ParticleSystem.MinMaxCurve(0.08f, 0.16f), 5, 0.4f, 6, new Vector3(40, 3, 24), 1.5f);
+            burst = HuntArt.Particles(root, "Blood", Color.red, new ParticleSystem.MinMaxCurve(0.1f, 0.22f), 0.7f, 3, 600);
+            var bm = burst.main; bm.gravityModifier = 1.2f; bm.startSpeed = new ParticleSystem.MinMaxCurve(1.5f, 4);
+            var be = burst.emission; be.rateOverTime = 0;
+            var bs = burst.shape; bs.shapeType = ParticleSystemShapeType.Sphere; bs.radius = 0.15f;
+            burst.Play();
+            armedRing = Flat(Look.Ring, Color.white, root, 30);
             armedRing.enabled = false;
             field = Look.Group("Field", root);
+        }
+
+        // Field position (y down) to a point on the ground, h world units up.
+        static Vector3 P(float x, float y, float h = 0) => new Vector3((x - W / 2) * PxToWorld, h, (H / 2 - y) * PxToWorld);
+
+        // A sprite lying flat on the ground, facing up.
+        static SpriteRenderer Flat(Sprite s, Color c, Transform parent, int order)
+        {
+            var sr = Sprite(s, c, parent, order);
+            sr.transform.localPosition = new Vector3(0, 0.03f, 0);
+            sr.transform.localRotation = Quaternion.Euler(90, 0, 0);
+            return sr;
         }
 
         static Vector3 W2(float x, float y, float z = 0) => new Vector3(x * PxToWorld, -y * PxToWorld, z);
@@ -135,9 +157,9 @@ namespace EinsteinFrank
         // Size a unit-diameter sprite to a radius in field pixels.
         static void SetRadius(Transform t, float rx, float ry) => t.localScale = new Vector3(rx * 2 * PxToWorld, ry * 2 * PxToWorld, 1);
 
-        static TextMesh Text(string s, Color c, float px, Transform parent, int order)
+        static TextMesh Text(string s, Color c, float px, Transform parent, int order, bool billboard = false)
         {
-            var tm = Look.Label(s, c, 1, parent, false);
+            var tm = Look.Label(s, c, 1, parent, billboard);
             tm.characterSize = px * PxToWorld * 10f / tm.fontSize * Look.TextScale;
             tm.GetComponent<MeshRenderer>().sortingOrder = order;
             return tm;
@@ -147,6 +169,18 @@ namespace EinsteinFrank
         {
             cam.enabled = on;
             backdrop.enabled = on;
+            // The battlefield is seen from farther away than the graveyard, so push the fog back while it shows.
+            if (on && savedFog == null)
+            {
+                savedFog = (RenderSettings.fogStartDistance, RenderSettings.fogEndDistance, QualitySettings.shadowDistance);
+                RenderSettings.fogStartDistance = 34; RenderSettings.fogEndDistance = 95; QualitySettings.shadowDistance = 90;
+            }
+            else if (!on && savedFog.HasValue)
+            {
+                var v = savedFog.Value;
+                RenderSettings.fogStartDistance = v.start; RenderSettings.fogEndDistance = v.end; QualitySettings.shadowDistance = v.shadow;
+                savedFog = null;
+            }
             root.gameObject.SetActive(on);
         }
 
@@ -162,7 +196,9 @@ namespace EinsteinFrank
             wedgeTarget = null;
             foreach (var a in GameData.Abilities) Cooldowns[a.Id] = 0;
             frenzy = 0; Armed = null;
-            ground.color = area.Ground;
+            var tint = area.Ground * 3.2f; tint.a = 1;
+            groundMat.color = tint;
+            if (groundMat.HasProperty("_BaseColor")) groundMat.SetColor("_BaseColor", tint);
             alert = Game.State.alert.Get(area.Id);
             float hScale = 1 + 0.2f * alert;
 
@@ -253,54 +289,56 @@ namespace EinsteinFrank
             }
         }
 
+        // Houses, dead trees and rocks, spread out by Poisson disk sampling; each sits in a soft occlusion blob.
         void MakeDecor()
         {
             var decor = Look.Group("Decor", field);
-            for (int i = 0; i < 10; i++)
-            {
-                float x = R.Range(360, W - 30), y = R.Range(20, H - 20), s = R.Range(0.8f, 1.3f);
-                var d = Look.Group("decor", decor);
-                d.localPosition = W2(x, y);
-                if (R.Chance(0.5f))
-                {
-                    var wall = Sprite(Look.Square, GameData.Hex("#3d3530"), d, -10);
-                    wall.transform.localScale = new Vector3(44 * s * PxToWorld, 28 * s * PxToWorld, 1) / Look.Square.bounds.size.x;
-                    var roof = Sprite(Look.Triangle, GameData.Hex("#5a2e26"), d, -10);
-                    roof.transform.localPosition = W2(0, -22 * s);
-                    roof.transform.localScale = new Vector3(52 * s * PxToWorld, 16 * s * PxToWorld, 1);
-                    var win = Sprite(Look.Square, GameData.Hex("#f2c86a"), d, -9);
-                    win.transform.localPosition = W2(-2 * s, -2 * s);
-                    win.transform.localScale = new Vector3(8 * s * PxToWorld, 8 * s * PxToWorld, 1) / Look.Square.bounds.size.x;
-                }
-                else
-                {
-                    var tree = Sprite(Look.Circle, GameData.Hex("#1c2a18"), d, -10);
-                    SetRadius(tree.transform, 16 * s, 16 * s);
-                }
-            }
+            var taken = new List<Vector2>();
+            // the village lines the far edge, so houses never hide the fight
+            foreach (var p in HuntArt.Poisson(new Rect(400, -190, W - 360, 160), 160, 5, taken))
+                Place(HuntArt.House(decor), p, R.Range(-12, 12), 4.6f, 3.6f, R.Range(0.85f, 1.15f));
+            // trees mostly ring the field; a few stand among the fighters
+            // none on the near side, where they would hide the fight
+            foreach (var p in HuntArt.Poisson(new Rect(-300, -320, W + 600, H + 320), 100, 45, taken))
+                if (p.x < 0 || p.x > W || p.y < 0 || R.Chance(0.15f)) Place(HuntArt.Tree(decor), p, R.Range(0, 360), 2.4f, 2.4f, R.Range(0.8f, 1.3f));
+            foreach (var p in HuntArt.Poisson(new Rect(0, 0, W, H), 70, 14, taken))
+                Place(HuntArt.Rock(decor), p, R.Range(0, 360), 1, 1, 1);
+            HuntArt.CastShadows(decor);
         }
 
-        // Unit-scale figures (about 2 units tall, feet at the origin) shrink to ~34 field px.
-        const float FigScale = 0.16f;
+        void Place(Transform t, Vector2 p, float yaw, float aoX, float aoZ, float scale)
+        {
+            t.localPosition = P(p.x, p.y);
+            t.localRotation = Quaternion.Euler(0, yaw, 0);
+            t.localScale = Vector3.one * scale;
+            Flat(Look.Soft, new Color(0, 0, 0, 0.6f), t, -6).transform.localScale = new Vector3(aoX, aoZ, 1);
+        }
+
+        // Unit-scale figures are about 2.1 units tall with their feet at the origin.
+        const float FigScale = 0.85f;
 
         void MakeCommonView(Unit u, float height)
         {
             u.height = height;
-            u.face = u.team == 'z' ? 1 : -1;
+            u.yaw = u.team == 'z' ? 90 : -90;
             u.lastX = u.x; u.lastY = u.y;
             u.view = Look.Group(u.team == 'z' ? "Zombie" : "Human " + u.kind, field);
-            // ground shadow (frenzy tints it)
-            u.body = Sprite(Look.Circle, new Color(0, 0, 0, 0.4f), u.view, 0);
-            SetRadius(u.body.transform, u.r * u.wide, u.r * 0.4f);
-            u.ring = Sprite(Look.Ring, Color.white, u.view, 1);
-            SetRadius(u.ring.transform, u.r * u.wide + 5, (u.r + 5) * 0.5f);
+            // soft contact shadow under the feet (frenzy tints it)
+            u.body = Flat(Look.Soft, new Color(0, 0, 0, 0.6f), u.view, 0);
+            SetRadius(u.body.transform, u.r * u.wide * 1.4f, u.r * 1.2f);
+            u.ring = Flat(Look.Ring, Color.white, u.view, 1);
+            SetRadius(u.ring.transform, u.r * u.wide + 5, u.r + 5);
             u.ring.enabled = false;
-            u.star = Text("\u2605", Color.white, 12, u.view, 40);
-            u.star.transform.localPosition = W2(0, -height - 16, -3);
+            // bars and labels float over the head, turned toward the camera
+            u.over = Look.Group("overhead", u.view);
+            u.over.localPosition = new Vector3(0, height + 0.3f, 0);
+            u.over.gameObject.AddComponent<Billboard>();
+            u.star = Text("\u2605", Color.white, 14, u.over, 40);
+            u.star.transform.localPosition = W2(0, -26);
             u.star.gameObject.SetActive(false);
             float w = u.team == 'z' ? 26 : 22;
-            u.hpRoot = Look.Group("hp", u.view);
-            u.hpRoot.localPosition = W2(-w / 2, -height - 6, -3);
+            u.hpRoot = Look.Group("hp", u.over);
+            u.hpRoot.localPosition = W2(-w / 2, 0);
             var bg = Sprite(Look.Square, Color.black, u.hpRoot, 20);
             bg.transform.localPosition = W2(w / 2, 0);
             bg.transform.localScale = new Vector3(w * PxToWorld, 4 * PxToWorld, 1) / Look.Square.bounds.size.x;
@@ -317,7 +355,7 @@ namespace EinsteinFrank
         void MakeHumanView(Unit u)
         {
             float k = u.r / 9f;
-            MakeCommonView(u, 32 * k);
+            MakeCommonView(u, 2.1f * FigScale * k);
             u.fig = Look.Group("figure", u.view);
             u.fig.localScale = Vector3.one * FigScale * k;
             var skin = Look.Lit(GameData.Hex("#f1d3b0"));
@@ -354,12 +392,13 @@ namespace EinsteinFrank
                 Look.Prim(PrimitiveType.Cylinder, dark, u.fig, new Vector3(0, 2.18f, 0), new Vector3(0.38f, 0.15f, 0.38f), "hat");
             }
             u.hpRoot.gameObject.SetActive(false);
+            HuntArt.CastShadows(u.fig);
         }
 
         // The zombie as it was stitched in the graveyard, with every body part it has.
         void MakeZombieView(Unit u)
         {
-            MakeCommonView(u, 36 * u.tall);
+            MakeCommonView(u, 2.15f * FigScale * u.tall);
             u.fig = Look.BodyMesh(Look.FromZombie(u.zref), 0, u.zref.id * 13, u.wide);
             u.fig.SetParent(u.view, false);
             u.fig.localScale = new Vector3(1, u.tall, 1) * FigScale;
@@ -369,10 +408,11 @@ namespace EinsteinFrank
                 // part meshes hang from y = +0.45 (shoulder or hip)
                 if (arm || leg) AddLimb(u, t, arm, t.name.EndsWith("L") ? -1 : 1, Vector3.Scale(t.localScale, new Vector3(0, 0.45f, 0)));
             }
+            HuntArt.CastShadows(u.fig);
             if (!string.IsNullOrEmpty(u.name))
             {
-                var n = Text(u.name, GameData.Hex("#d8ffb0"), 11, u.view, 41);
-                n.transform.localPosition = W2(0, -u.height - 18, -3);
+                var n = Text(u.name, GameData.Hex("#d8ffb0"), 12, u.over, 41);
+                n.transform.localPosition = W2(0, -12);
             }
         }
 
@@ -407,16 +447,16 @@ namespace EinsteinFrank
 
         void AddFx(float x, float y, float r, float life, Color c, bool miasma = false)
         {
-            var sr = Sprite(Look.Circle, c, field, -5);
-            sr.transform.localPosition = W2(x, y);
+            var sr = Flat(Look.Circle, c, field, -5);
+            sr.transform.localPosition = P(x, y, 0.05f);
             SetRadius(sr.transform, r, r);
             fx.Add(new Fx { x = x, y = y, r = r, life = life, max = life, color = c, miasma = miasma, view = sr });
         }
 
         void AddText(float x, float y, string s, Color c, float life)
         {
-            var tm = Text(s, c, 14, field, 50);
-            tm.transform.localPosition = W2(x, y, -3);
+            var tm = Text(s, c, 16, field, 50, true);
+            tm.transform.localPosition = P(x, y, 2.4f);
             texts.Add(new FloatText { x = x, y = y, life = life, tm = tm });
         }
 
@@ -430,6 +470,7 @@ namespace EinsteinFrank
                 amount *= 1 - target.defense;
             }
             target.hp -= amount;
+            Splat(target, 6);
             if (source != null && source.team == 'z' && source.lifesteal > 0 && !source.dead) source.hp = Mathf.Min(source.maxHp, source.hp + amount * source.lifesteal);
             AddText(target.x + R.Range(-6, 6), target.y - 16, Mathf.RoundToInt(amount).ToString(), color ?? (target.team == 'h' ? GameData.Hex("#ffe27a") : GameData.Hex("#ff6b6b")), 0.7f);
             if (target.hp <= 0)
@@ -442,6 +483,7 @@ namespace EinsteinFrank
         void Kill(Unit t, Unit source)
         {
             t.dead = true;
+            Splat(t, 24);
             if (t.team == 'h')
             {
                 double g = System.Math.Round(t.gold * Game.GoldMult * (source != null && source.team == 'z' ? source.goldMult : 1));
@@ -470,6 +512,13 @@ namespace EinsteinFrank
             }
         }
 
+        // Blood for villagers, green ichor for zombies.
+        void Splat(Unit u, int n) => burst.Emit(new ParticleSystem.EmitParams
+        {
+            position = field.TransformPoint(P(u.x, u.y, 1.1f)), applyShapeToPosition = true,
+            startColor = u.team == 'h' ? GameData.Hex("#8a0f0f") : GameData.Hex("#6a9a2a"),
+        }, n);
+
         // Harder areas drop rarer parts.
         int Tier => Mathf.Max(0, System.Array.FindIndex(GameData.Areas, a => a.Id == Area.Id));
 
@@ -484,11 +533,10 @@ namespace EinsteinFrank
         void Attack(Unit a, Unit b)
         {
             a.atkT = 0.3f;
-            if (b.x != a.x) a.face = Mathf.Sign(b.x - a.x);
+            a.yaw = Mathf.Atan2(b.x - a.x, a.y - b.y) * Mathf.Rad2Deg;
             if (a.ranged)
             {
-                var sr = Sprite(Look.Circle, a.team == 'z' ? GameData.Hex("#9dff5c") : GameData.Hex("#fff6a0"), field, 30);
-                SetRadius(sr.transform, 3, 3);
+                var sr = Look.Prim(PrimitiveType.Sphere, Look.Unlit(a.team == 'z' ? GameData.Hex("#9dff5c") : GameData.Hex("#fff6a0")), field, P(a.x, a.y, 1.1f), Vector3.one * 0.2f, "shot").transform;
                 shots.Add(new Shot { x = a.x, y = a.y, target = b, src = a, speed = a.team == 'z' ? 280 : 520, view = sr });
                 Sfx.Play(a.team == 'z' ? "spit" : "gun");
             }
@@ -681,7 +729,7 @@ namespace EinsteinFrank
                 {
                     float dx = t.x - s.x, dy = t.y - s.y, d = Mathf.Sqrt(dx * dx + dy * dy);
                     if (d < 8) { Hit(s.src, t); remove = true; }
-                    else { s.x += dx / d * s.speed * dt; s.y += dy / d * s.speed * dt; s.view.transform.localPosition = W2(s.x, s.y - 18, -3); }
+                    else { s.x += dx / d * s.speed * dt; s.y += dy / d * s.speed * dt; s.view.localPosition = P(s.x, s.y, 1.1f); }
                 }
                 if (remove) { Destroy(s.view.gameObject); shots.RemoveAt(i); }
             }
@@ -805,13 +853,13 @@ namespace EinsteinFrank
             }
             foreach (var t in texts)
             {
-                t.tm.transform.localPosition = W2(t.x, t.y, -3);
+                t.tm.transform.localPosition = P(t.x, t.y, 2.4f);
                 var c = t.tm.color; c.a = Mathf.Min(1, t.life * 2); t.tm.color = c;
             }
             armedRing.enabled = Armed != null;
             if (Armed != null)
             {
-                armedRing.transform.localPosition = W2(Mouse.x, Mouse.y, -3);
+                armedRing.transform.localPosition = P(Mouse.x, Mouse.y, 0.06f);
                 float rad = GameData.Ability(Armed).Radius;
                 SetRadius(armedRing.transform, rad, rad);
             }
@@ -826,20 +874,19 @@ namespace EinsteinFrank
                 // topple over, then vanish
                 u.deadT += dt;
                 if (u.deadT > 1.2f) { u.view.gameObject.SetActive(false); return; }
-                u.hpRoot.gameObject.SetActive(false); u.ring.enabled = false; u.star.gameObject.SetActive(false);
-                u.fig.localRotation = Quaternion.Euler(0, 0, -u.face * 85 * Mathf.Min(1, u.deadT / 0.35f)) * Facing(u);
+                u.over.gameObject.SetActive(false); u.ring.enabled = false;
+                u.fig.localRotation = Facing(u) * Quaternion.Euler(85 * Mathf.Min(1, u.deadT / 0.35f), 0, 0); // falls on its face
                 return;
             }
-            u.view.localPosition = W2(u.x, u.y);
-            float dx = u.x - u.lastX, moved = Mathf.Sqrt(dx * dx + (u.y - u.lastY) * (u.y - u.lastY));
+            u.view.localPosition = P(u.x, u.y);
+            float dx = u.x - u.lastX, dy = u.y - u.lastY, moved = Mathf.Sqrt(dx * dx + dy * dy);
             u.lastX = u.x; u.lastY = u.y;
-            if (Mathf.Abs(dx) > 0.05f && u.atkT <= 0) u.face = Mathf.Sign(dx);
+            if (moved > 0.05f && u.atkT <= 0) u.yaw = Mathf.MoveTowardsAngle(u.yaw, Mathf.Atan2(dx, -dy) * Mathf.Rad2Deg, 540 * dt);
             u.walk += moved * 0.22f;
             u.atkT = Mathf.Max(0, u.atkT - dt);
             float lunge = u.atkT > 0 ? Mathf.Sin(Mathf.PI * (1 - u.atkT / 0.3f)) : 0, step = Mathf.Sin(u.walk);
-            // Lower on screen stands nearer the camera, so figures overlap in the right order.
-            u.fig.localPosition = W2(u.face * lunge * 5, u.r * 0.3f - Mathf.Abs(Mathf.Cos(u.walk)) * 2, -1 - u.y * 0.003f);
             u.fig.localRotation = Facing(u);
+            u.fig.localPosition = Facing(u) * new Vector3(0, Mathf.Abs(Mathf.Sin(u.walk)) * 0.08f, lunge * 0.3f);
             foreach (var l in u.limbs)
             {
                 // Rotating about -X swings a hanging limb forward; zombies reach out, gunmen aim.
@@ -866,16 +913,17 @@ namespace EinsteinFrank
             }
         }
 
-        // Three-quarter view: the figure's front (+Z) turns toward the camera and the way it is heading.
-        static Quaternion Facing(Unit u) => Quaternion.Euler(0, u.face > 0 ? 125 : -125, 0);
+        // Figures are built facing +Z; yaw turns them toward where they head (0 = up the field).
+        static Quaternion Facing(Unit u) => Quaternion.Euler(0, u.yaw, 0);
 
-        // Converts a screen position to field units. Returns false when outside the field.
+        // Converts a screen position to field units by casting it onto the ground. Returns false when outside the field.
         public bool ScreenToField(Vector2 screen, out Vector2 f)
         {
-            var wp = cam.ScreenToWorldPoint(new Vector3(screen.x, screen.y, 10));
-            var local = wp - root.position;
-            f = new Vector2(local.x / PxToWorld, -local.y / PxToWorld);
-            return cam.pixelRect.Contains(screen);
+            var ray = cam.ScreenPointToRay(new Vector3(screen.x, screen.y, 0));
+            float t = ray.direction.y < -1e-4f ? (root.position.y - ray.origin.y) / ray.direction.y : 0;
+            var local = ray.GetPoint(t) - root.position;
+            f = new Vector2(local.x / PxToWorld + W / 2, H / 2 - local.z / PxToWorld);
+            return t > 0 && cam.pixelRect.Contains(screen) && f.x >= 0 && f.x <= W && f.y >= 0 && f.y <= H;
         }
     }
 }

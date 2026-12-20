@@ -512,7 +512,9 @@ namespace EinsteinFrank
         public static TextMesh SizeLabel(int size, Transform parent) => Label(size.ToString(), GameData.SizeColors[size], 0.6f, parent);
 
         // ---------- 2D sprites for the hunt ----------
-        static Sprite circle, ring, square, triangle;
+        static Sprite circle, ring, square, triangle, soft;
+        // Alpha mask that fades from the middle out: contact shadows, ambient occlusion blobs and particles.
+        public static Sprite Soft => soft ? soft : soft = MakeSprite(64, (x, y, r) => { float d = Mathf.Clamp01(1 - Mathf.Sqrt(x * x + y * y) / r); return d * d; });
         public static Sprite Circle => circle ? circle : circle = MakeSprite(64, (x, y, r) => Mathf.Clamp01(r - Mathf.Sqrt(x * x + y * y)));
         public static Sprite Ring => ring ? ring : ring = MakeSprite(128, (x, y, r) => { float d = Mathf.Sqrt(x * x + y * y); return Mathf.Clamp01(1.5f - Mathf.Abs(d - (r - 2))); });
         public static Sprite Square => square ? square : square = MakeSprite(4, (x, y, r) => 1);
