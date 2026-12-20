@@ -245,6 +245,20 @@ namespace EinsteinFrank
         static Transform Rag(float rTop, float rBot, float h, Material m, Transform parent, Vector3 pos, int seed)
             => MeshObj(CylMesh(rTop, rBot, h, 7, 2, true, 0.06f, seed), m, parent, pos, null, null, "rag");
 
+        // A sewn seam around a limb at `at`: a dark band with pale stitches crossing it along `axis`.
+        static void Seam(Transform parent, Vector3 at, Vector3 axis, float r, int stitches = 5)
+        {
+            var rot = Quaternion.FromToRotation(Vector3.up, axis.normalized);
+            MeshObj(CylMesh(r * 1.08f, r * 1.08f, 0.016f, 8), Lit(GameData.Hex("#2a1414")), parent, at, null, rot, "seam");
+            var thread = Lit(GameData.Hex("#e6d6b4"), null, 0.3f);
+            for (int i = 0; i < stitches; i++)
+            {
+                float a = i * Mathf.PI * 2 / stitches;
+                Prim(PrimitiveType.Cube, thread, parent, at + rot * new Vector3(Mathf.Cos(a), 0, Mathf.Sin(a)) * r * 1.12f, new Vector3(0.012f, 0.075f, 0.012f), "stitch")
+                    .transform.localRotation = rot;
+            }
+        }
+
         static Quaternion Rad(float x, float y, float z) => Quaternion.Euler(x * Mathf.Rad2Deg, y * Mathf.Rad2Deg, z * Mathf.Rad2Deg);
 
         // ---------- body parts (Ghoul style) ----------
@@ -294,6 +308,7 @@ namespace EinsteinFrank
                             Prim(PrimitiveType.Cube, Lit(GameData.Hex("#202018")), g, new Vector3(-0.1f + i * 0.05f, 0.17f, -0.08f), new Vector3(0.012f, 0.22f, 0.012f), "hair")
                                 .transform.localRotation = Rad(-0.6f, 0, (i - 2) * 0.25f);
                         MeshObj(CylMesh(0.215f, 0.215f, 0.06f, 10, 1, true, 0.02f, 33), cloth, g, new Vector3(0, 0.1f, -0.01f), new Vector3(1, 1, 1.05f), Rad(-0.35f, 0, 0), "band");
+                        Seam(g, new Vector3(0, -0.2f, 0), Vector3.up, 0.11f, 6); // sewn on at the neck
                     }
                     break;
                 case Slot.Ears:
@@ -330,7 +345,13 @@ namespace EinsteinFrank
                     int sx = type == Slot.ArmL ? -1 : 1;
                     Vector3 sh = new Vector3(0, 0.45f, 0), el = new Vector3(sx * 0.1f, 0.02f, 0.05f), wr = new Vector3(sx * 0.08f, -0.4f, 0.2f + sx * 0.08f);
                     Seg(sh, el, 0.06f, 0.045f, skin, g); Ball(0.055f, bone, g, el, null, 8); Seg(el, wr, 0.045f, 0.035f, skin, g);
-                    if (!ghost) Rag(0.075f, 0.09f, 0.2f, cloth, g, new Vector3(0, 0.37f, 0), sx + 50);
+                    if (!ghost)
+                    {
+                        Rag(0.075f, 0.09f, 0.2f, cloth, g, new Vector3(0, 0.37f, 0), sx + 50);
+                        // sewn on at the shoulder and again below the elbow
+                        Seam(g, sh, el - sh, 0.06f);
+                        Seam(g, Vector3.Lerp(el, wr, 0.18f), wr - el, 0.045f);
+                    }
                     bool hasEl = element != Element.None;
                     var nail = hasEl ? G(Lit(GameData.Elements[element].Color, GameData.Elements[element].Color)) : G(Lit(GameData.Hex("#1e1a14")));
                     for (float f = -1.5f; f <= 1.5f; f++)
@@ -348,7 +369,13 @@ namespace EinsteinFrank
                     int sx = type == Slot.LegL ? -1 : 1;
                     Vector3 hip = new Vector3(0, 0.45f, 0), kn = new Vector3(sx * 0.05f, -0.02f, 0.12f), an = new Vector3(sx * 0.02f, -0.42f, sx < 0 ? -0.06f : 0.04f);
                     Seg(hip, kn, 0.08f, 0.06f, skin, g); Ball(0.06f, bone, g, kn, null, 8); Seg(kn, an, 0.06f, 0.04f, skin, g);
-                    if (!ghost) Rag(0.1f, 0.13f, 0.32f, cloth, g, new Vector3(0, 0.3f, 0), sx * 3 + 70);
+                    if (!ghost)
+                    {
+                        Rag(0.1f, 0.13f, 0.32f, cloth, g, new Vector3(0, 0.3f, 0), sx * 3 + 70);
+                        // sewn on at the hip and again below the knee
+                        Seam(g, hip, kn - hip, 0.08f, 6);
+                        Seam(g, Vector3.Lerp(kn, an, 0.18f), an - kn, 0.06f);
+                    }
                     Prim(PrimitiveType.Cube, skin, g, an + new Vector3(0, -0.04f, 0.06f), new Vector3(0.1f, 0.05f, 0.22f), "foot");
                     break;
                 }

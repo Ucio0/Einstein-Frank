@@ -160,7 +160,7 @@ namespace EinsteinFrank
     [Serializable]
     public class Settings
     {
-        public float master = 0.8f, music = 0.5f, sfx = 0.8f, sensitivity = 1f;
+        public float master = 0.4f, music = 0.5f, sfx = 0.8f, sensitivity = 1f;
         public bool invertY;
     }
 
